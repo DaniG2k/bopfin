@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<tvshow>
+    <title>American Gods</title>
+    <originaltitle>American Gods</originaltitle>
+    <showtitle>American Gods</showtitle>
+    <sorttitle>American Gods</sorttitle>
+    <ratings>
+        <rating name="themoviedb" max="10" default="true">
+            <value>6.800000</value>
+            <votes>581</votes>
+        </rating>
+    </ratings>
+    <season>2</season>
+    <episode>16</episode>
+    <displayseason>-1</displayseason>
+    <outline></outline>
+    <plot>An ex-con joins an older god on a road trip.</plot>
+    <tagline></tagline>
+    <runtime>0</runtime>
+    <fanart>
+    </fanart>
+    <mpaa>Australia:MA</mpaa>
+    <playcount>0</playcount>
+    <lastplayed></lastplayed>
+    <id IMDB="tt11111" TMDB="46639">253573</id>
+    <uniqueid type="tmdb" default="true">46639</uniqueid>
+    <uniqueid type="tvdb">253573</uniqueid>
+    <genre>Drama</genre>
+    <genre>Mystery</genre>
+    <genre>Sci-Fi &amp; Fantasy</genre>
+    <premiered>2017-04-30</premiered>
+    <year>2017</year>
+    <status>ended</status>
+    <airs_time>9 PM</airs_time>
+    <airs_dayofweek>Friday</airs_dayofweek>
+    <studio>Starz</studio>
+    <namedseason number="1">Season 1</namedseason>
+    <namedseason number="2">Season 2</namedseason>
+    <actor>
+        <name>Ricky Whittle</name>
+        <role>Shadow Moon</role>
+        <order>0</order>
+        <thumb>https://images.example.org/people/shadow.jpg</thumb>
+    </actor>
+    <actor>
+        <name>Ian McShane</name>
+        <role>Mr. Wednesday</role>
+        <order>1</order>
+    </actor>
+    <actor>
+        <name>Emily Browning</name>
+        <role>Laura Moon</role>
+        <order>2</order>
+    </actor>
+    <actor>
+        <name>Pablo Schreiber</name>
+        <role>Mad Sweeney</role>
+        <order>3</order>
+        <thumb>https://images.example.org/people/sweeney.jpg</thumb>
+    </actor>
+    <actor>
+        <name>Yetide Badaki</name>
+        <role>Bilquis</role>
+        <order>4</order>
+    </actor>
+    <actor>
+        <name>Bruce Langley</name>
+        <role>Technical Boy</role>
+        <order>5</order>
+    </actor>
+    <resume>
+        <position>0.000000</position>
+        <total>0.000000</total>
+    </resume>
+    <dateadded>2017-10-07 14:25:47</dateadded>
+</tvshow>

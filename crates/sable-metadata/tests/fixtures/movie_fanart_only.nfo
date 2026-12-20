@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<movie>
+    <title>Fan Art Movie</title>
+    <thumb aspect="clearlogo">https://images.example.org/o/logo.png</thumb>
+    <fanart>
+        <thumb preview="https://images.example.org/p/one.jpg">https://images.example.org/o/fanart-one.jpg</thumb>
+        <thumb>https://images.example.org/o/fanart-two.jpg</thumb>
+    </fanart>
+    <thumb aspect="fanart">not-a-url-so-never-a-fanart-image.jpg</thumb>
+</movie>

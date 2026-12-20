@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<album>
+    <title>The Best of 1980-1990</title>
+    <musicbrainzalbumid>59b5a40b-e2fd-3f18-a218-e8c9aae12ab5</musicbrainzalbumid>
+    <musicbrainzreleasegroupid>6c301dbd-6ccb-3403-a6c4-6a22240a0297</musicbrainzreleasegroupid>
+    <artistdesc>U2</artistdesc>
+    <genre>Pop</genre>
+    <style>Rock/Pop</style>
+    <mood>Political</mood>
+    <compilation>true</compilation>
+    <review>First paragraph of the review.
+Second paragraph of the review.
+Third paragraph of the review.</review>
+    <type>album / compilation</type>
+    <label>Island</label>
+    <thumb preview="https://images.example.org/p/cover.jpg">https://images.example.org/o/cover.jpg</thumb>
+    <rating max="10">-1.000000</rating>
+    <votes>-1</votes>
+    <year>1989</year>
+    <albumArtistCredits>
+        <artist>U2</artist>
+        <musicBrainzArtistID>a3cb23fc-acd3-4ce0-8f36-1e5aa6a18432</musicBrainzArtistID>
+    </albumArtistCredits>
+    <releasetype>album</releasetype>
+</album>

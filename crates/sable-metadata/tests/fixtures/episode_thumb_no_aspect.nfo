@@ -1,0 +1,18 @@
+<episodedetails>
+  <title>A Genius's Every Action</title>
+  <season>1</season>
+  <episode>8</episode>
+  <aired>2019-05-26</aired>
+  <uniqueid type="sonarr" default="true">4289</uniqueid>
+  <thumb>https://images.example.org/o/episode-still.jpg</thumb>
+  <fileinfo>
+    <streamdetails>
+      <video>
+        <aspect>1.77777779</aspect>
+        <width>1920</width>
+        <height>1080</height>
+        <durationinseconds>1421</durationinseconds>
+      </video>
+    </streamdetails>
+  </fileinfo>
+</episodedetails>

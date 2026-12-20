@@ -1,0 +1,389 @@
+# Bopfin Media Server — Shared API Contract (v1)
+
+Base path: `/api/v1`
+Auth: HttpOnly `SameSite=Lax` cookie `bopfin_session` OR `Authorization: Bearer <token>`. The former cookie name `sable_session` is still accepted, but never set.
+All responses are JSON (`application/json`) unless serving binary media/artwork/HLS/VTT.
+Error format: `{ "error": { "code": "string", "message": "string" } }`.
+
+## 1. System & Auth
+
+### `GET /api/v1/system/status` (Public)
+```json
+{
+  "initialized": true,
+  "version": "0.1.0",
+  "server_name": "Bopfin",
+  "hw_accel": "vaapi",
+  "ffmpeg_available": true,
+  "counts": {
+    "movies": 142,
+    "shows": 24,
+    "episodes": 412,
+    "tracks": 18420,
+    "albums": 1410,
+    "artists": 620,
+    "libraries": 3
+  }
+}
+```
+
+### `POST /api/v1/setup` (Public only when `!initialized`, else 409)
+Request:
+```json
+{
+  "username": "daniele",
+  "password": "strongpassword123",
+  "server_name": "Home Cinema",
+  "libraries": [
+    { "name": "Movies", "kind": "movies", "path": "/media/movies" },
+    { "name": "TV Shows", "kind": "tv", "path": "/media/tv" },
+    { "name": "Music", "kind": "music", "path": "/media/music" }
+  ]
+}
+```
+Response `201`: `{ "user": User, "token": "string" }` + `Set-Cookie: bopfin_session=...; HttpOnly; SameSite=Lax; Path=/`
+
+### `POST /api/v1/auth/login` (Public)
+Request: `{ "username": "string", "password": "string" }`
+Response `200`: `{ "user": User, "token": "string" }` + `Set-Cookie`
+
+### `POST /api/v1/auth/logout` (Auth)
+Response `204` + clears cookie.
+
+### `GET /api/v1/auth/me` (Auth)
+Response `200`: `{ "user": User }`
+
+```ts
+interface User {
+  id: string;
+  username: string;
+  role: "admin" | "member";
+  created_at: string;
+}
+```
+
+### `GET /api/v1/users` | `POST /api/v1/users` | `DELETE /api/v1/users/:id` (Admin)
+
+## 2. Libraries, Scanning, Settings & Filesystem
+
+### `GET /api/v1/libraries` (Auth)
+Response: `{ "libraries": Library[] }`
+```ts
+interface Library {
+  id: string;
+  name: string;
+  kind: "movies" | "tv" | "music";
+  path: string;
+  item_count: number;
+  last_scan_at: string | null;
+}
+```
+
+### `POST /api/v1/libraries` (Admin)
+Request: `{ "name": "string", "kind": "movies" | "tv" | "music", "path": "string" }`
+Response `201`: `{ "library": Library }`
+
+### `DELETE /api/v1/libraries/:id` (Admin) -> `204`
+
+### `POST /api/v1/libraries/scan` (Admin)
+Request: `{ "library_id": "string | null" }`
+Response `202`: `{ "started": true }`
+
+### `GET /api/v1/libraries/scan/status` (Auth)
+```json
+{
+  "scanning": false,
+  "library_id": null,
+  "files_scanned": 1200,
+  "files_added": 1200,
+  "files_updated": 0,
+  "files_removed": 0,
+  "current_path": null,
+  "started_at": "2026-12-20T00:00:00Z",
+  "finished_at": "2026-12-20T00:00:04Z",
+  "last_error": null
+}
+```
+
+### `GET /api/v1/settings` | `PATCH /api/v1/settings` (Admin)
+```ts
+interface Settings {
+  server_name: string;
+  tmdb_api_key_set: boolean;
+  transcode_hw_accel: "auto" | "vaapi" | "qsv" | "nvenc" | "videotoolbox" | "none";
+  max_transcode_jobs: number;
+}
+```
+PATCH accepts optional `{ server_name, tmdb_api_key, transcode_hw_accel, max_transcode_jobs }`.
+
+### `GET /api/v1/filesystem/browse?path=/` (Admin)
+Response: `{ "path": "/media", "parent": "/", "entries": [{ "name": "movies", "path": "/media/movies", "is_dir": true }] }`
+
+## 3. Cinema (Movies & TV Shows)
+
+```ts
+interface MediaItem {
+  id: string;
+  library_id: string;
+  kind: "movie" | "episode";
+  title: string;
+  sort_title: string;
+  overview: string | null;
+  tagline: string | null;
+  year: number | null;
+  rating: number | null;
+  content_rating: string | null;
+  genres: string[];
+  runtime_sec: number;
+  width: number | null;
+  height: number | null;
+  video_codec: string | null;
+  audio_codec: string | null;
+  audio_channels: number | null;
+  container: string | null;
+  hdr: boolean;
+  file_size: number;
+  poster_url: string | null;
+  backdrop_url: string | null;
+  thumb_url: string | null;
+  show_id: string | null;
+  show_title: string | null;
+  season_number: number | null;
+  episode_number: number | null;
+  progress_sec: number;
+  completed: boolean;
+  favorite: boolean;
+  added_at: string;
+}
+
+interface ShowSummary {
+  id: string;
+  library_id: string;
+  title: string;
+  year: number | null;
+  overview: string | null;
+  rating: number | null;
+  genres: string[];
+  season_count: number;
+  episode_count: number;
+  poster_url: string | null;
+  backdrop_url: string | null;
+  added_at: string;
+}
+
+interface MediaStreamInfo {
+  index: number;
+  kind: "video" | "audio" | "subtitle";
+  codec: string;
+  language: string | null;
+  title: string | null;
+  channels: number | null;
+  external: boolean;
+}
+```
+
+### `GET /api/v1/cinema/home` (Auth)
+```json
+{
+  "hero": MediaItem | null,
+  "continue_watching": MediaItem[],
+  "recently_added": MediaItem[],
+  "movies": MediaItem[],
+  "shows": ShowSummary[],
+  "genres": [{ "name": "Sci-Fi", "items": MediaItem[] }],
+  "favorites": MediaItem[]
+}
+```
+
+### `GET /api/v1/movies?q=&genre=&year=&sort=added|title|year|rating|random&limit=50&offset=0`
+Response: `{ "items": MediaItem[], "total": number }`
+
+### `GET /api/v1/shows?q=&genre=&sort=added|title|year&limit=50&offset=0`
+Response: `{ "items": ShowSummary[], "total": number }`
+
+### `GET /api/v1/shows/:id`
+Response: `{ "show": ShowSummary, "seasons": [{ "season_number": number, "episodes": MediaItem[] }] }`
+
+### `GET /api/v1/media/:id`
+Response: `{ "item": MediaItem, "streams": MediaStreamInfo[], "next_episode": MediaItem | null, "similar": MediaItem[] }`
+
+### `PUT /api/v1/media/:id/progress`
+Request: `{ "position_sec": number, "duration_sec": number | null, "completed": boolean | null }`
+Response `204`
+
+### `POST /api/v1/media/:id/favorite` | `DELETE /api/v1/media/:id/favorite` -> `204`
+
+## 4. Video Streaming, HLS & Subtitles
+
+### `GET /api/v1/stream/video/:id` (Auth)
+Supports HTTP `Range` (`206 Partial Content`) with accurate `Content-Type`, `Accept-Ranges: bytes`, `Content-Range`.
+
+### `POST /api/v1/stream/hls/:id/start` (Auth)
+Request: `{ "quality": "original" | "1080p" | "720p" | "480p", "audio_track": number | null, "start_sec": number | null }`
+Response `200`: `{ "session_id": "string", "playlist_url": "/api/v1/stream/hls/{session_id}/index.m3u8", "mode": "remux" | "transcode", "hw_accel": "string" }`
+
+### `GET /api/v1/stream/hls/:session_id/index.m3u8` (Auth)
+### `GET /api/v1/stream/hls/:session_id/:segment` (Auth)
+### `DELETE /api/v1/stream/hls/:session_id` (Auth) -> `204`
+### `GET /api/v1/stream/subtitles/:id/:track_index.vtt` (Auth) -> `text/vtt; charset=utf-8`
+
+## 5. Music & True Library-Wide Shuffle
+
+```ts
+interface Track {
+  id: string;
+  library_id: string;
+  title: string;
+  artist: string;
+  album_artist: string;
+  artist_id: string;
+  album: string;
+  album_id: string;
+  genre: string | null;
+  year: number | null;
+  track_number: number | null;
+  disc_number: number | null;
+  duration_sec: number;
+  bitrate_kbps: number | null;
+  sample_rate: number | null;
+  channels: number | null;
+  codec: string;
+  lossless: boolean;
+  file_size: number;
+  art_url: string | null;
+  play_count: number;
+  favorite: boolean;
+  added_at: string;
+}
+
+interface Album {
+  id: string;
+  title: string;
+  artist: string;
+  artist_id: string;
+  year: number | null;
+  genre: string | null;
+  track_count: number;
+  duration_sec: number;
+  art_url: string | null;
+}
+
+interface Artist {
+  id: string;
+  name: string;
+  album_count: number;
+  track_count: number;
+  art_url: string | null;
+}
+```
+
+### `GET /api/v1/music/stats` (Auth)
+```json
+{
+  "total_tracks": 18420,
+  "total_albums": 1410,
+  "total_artists": 620,
+  "total_duration_sec": 4128400,
+  "total_size_bytes": 482000000000,
+  "lossless_tracks": 12100,
+  "genres": [{ "name": "Electronic", "count": 2410 }]
+}
+```
+
+### `GET /api/v1/music/tracks?q=&artist_id=&album_id=&genre=&lossless=&favorite=&sort=title|artist|album|added|year|plays&limit=100&offset=0`
+Response: `{ "items": Track[], "total": number }`
+
+### `GET /api/v1/music/albums?q=&artist_id=&genre=&sort=title|artist|year|added&limit=60&offset=0`
+Response: `{ "items": Album[], "total": number }`
+
+### `GET /api/v1/music/albums/:id`
+Response: `{ "album": Album, "tracks": Track[] }`
+
+### `GET /api/v1/music/artists?q=&limit=60&offset=0`
+Response: `{ "items": Artist[], "total": number }`
+
+### `GET /api/v1/music/artists/:id`
+Response: `{ "artist": Artist, "albums": Album[], "tracks": Track[] }`
+
+### `POST /api/v1/music/shuffle` (Auth) — TRUE LIBRARY-WIDE RANDOMIZATION
+Request:
+```json
+{
+  "mode": "smart",
+  "seed": null,
+  "library_id": null,
+  "genre": null,
+  "artist_id": null,
+  "album_id": null,
+  "playlist_id": null,
+  "lossless_only": false,
+  "favorites_only": false,
+  "start_track_id": null,
+  "limit": 100
+}
+```
+Response `200`:
+```json
+{
+  "session_id": "shuf_...",
+  "seed": 82349102348,
+  "mode": "smart",
+  "total_tracks": 18420,
+  "offset": 0,
+  "next_offset": 100,
+  "exhausted": false,
+  "tracks": [ ...Track ]
+}
+```
+- `"uniform"`: Fisher-Yates with a seed from the operating system's random number generator, over the entire matching track ID corpus (zero page-local bias, zero duplicates across the full cycle).
+- `"smart"`: Artist-spaced Fisher-Yates (distributes tracks from the same artist evenly across the full global deck so consecutive plays from the same artist are avoided while still visiting 100% of matching tracks).
+
+### `GET /api/v1/music/shuffle/:session_id?offset=100&limit=100` (Auth)
+Response: `{ "session_id": "string", "seed": number, "mode": "string", "total_tracks": number, "offset": number, "next_offset": number, "exhausted": boolean, "tracks": Track[] }`
+
+### `POST /api/v1/music/shuffle/:session_id/reshuffle` (Auth)
+Request: `{ "mode": "uniform" | "smart" | null, "keep_current_track_id": "string | null", "limit": 100 }`
+Response: same as `POST /api/v1/music/shuffle` (returns a new immutable `session_id` so concurrent reshuffles never interleave decks).
+
+### `GET /api/v1/stream/audio/:id?transcode=none|opus|aac&bitrate=192` (Auth)
+Range-capable direct stream (`none`) or FFmpeg transcoded audio stream.
+
+### `POST /api/v1/music/tracks/:id/scrobble` (Auth) -> `204`
+### `POST /api/v1/music/tracks/:id/favorite` | `DELETE /api/v1/music/tracks/:id/favorite` (Auth) -> `204`
+
+### Playlists
+- `GET /api/v1/playlists` -> `{ "playlists": Playlist[] }`
+- `POST /api/v1/playlists` -> `{ "name": "string", "description": "string | null" }` -> `201 { "playlist": Playlist }`
+- `GET /api/v1/playlists/:id` -> `{ "playlist": Playlist, "tracks": Track[] }`
+- `PATCH /api/v1/playlists/:id` -> `{ "name": "string", "description": "string | null" }`
+- `DELETE /api/v1/playlists/:id` -> `204`
+- `POST /api/v1/playlists/:id/items` -> `{ "track_ids": string[] }` -> `204`
+- `DELETE /api/v1/playlists/:id/items/:track_id` -> `204`
+
+```ts
+interface Playlist {
+  id: string;
+  name: string;
+  description: string | null;
+  track_count: number;
+  duration_sec: number;
+  created_at: string;
+  updated_at: string;
+}
+```
+
+## 6. Unified Search & Artwork
+
+### `GET /api/v1/search?q=...&limit=20` (Auth)
+```json
+{
+  "movies": MediaItem[],
+  "shows": ShowSummary[],
+  "tracks": Track[],
+  "albums": Album[],
+  "artists": Artist[]
+}
+```
+
+### `GET /api/v1/art/:kind/:id` (Auth)
+`kind`: `poster` | `backdrop` | `thumb` | `album` | `artist`. Returns `image/jpeg`, `image/png`, or `image/webp` with `ETag` + `Cache-Control`.

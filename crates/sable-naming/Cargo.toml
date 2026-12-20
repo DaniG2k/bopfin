@@ -1,0 +1,12 @@
+[package]
+name = "sable-naming"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT"
+description = "Parse names, episodes, editions and sidecars in media libraries"
+
+[dependencies]
+chrono = { version = "0.4", default-features = false }
+isolang = { version = "2.4", default-features = false }
+regex = "1"

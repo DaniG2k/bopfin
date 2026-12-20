@@ -1,0 +1,58 @@
+[package]
+name = "bopfin-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Ultra-fast, open-source media server for movies, TV and music"
+
+default-run = "bopfin"
+build = "build.rs"
+
+[lib]
+name = "bopfin_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "bopfin"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.105"
+argon2 = "0.6.0"
+axum = "0.8"
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+clap = { version = "4.6.10", features = ["derive", "env"] }
+futures-util = "0.3.34"
+hex = "0.4.3"
+httpdate = "1.0.4"
+libc = "0.2.192"
+lofty = "0.26.0"
+lru = "0.19.2"
+parking_lot = "0.12.5"
+quick-xml = "0.42.0"
+r2d2 = "0.8.10"
+r2d2_sqlite = "0.38.0"
+rand = { version = "0.10.5", features = ["chacha"] }
+rayon = "1.12.0"
+regex = "1.13.2"
+rusqlite = { version = "0.43", features = ["bundled", "modern_sqlite", "functions"] }
+sable-core-ext = { path = "../crates/sable-core-ext" }
+sable-encoding = { path = "../crates/sable-encoding" }
+sable-metadata = { path = "../crates/sable-metadata" }
+sable-naming = { path = "../crates/sable-naming" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "fs", "io-util", "process", "signal", "sync", "time"] }
+tokio-util = { version = "0.7.20", features = ["io"] }
+tower-http = { version = "0.7.1", features = ["compression-gzip", "compression-br", "trace", "catch-panic"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+ureq = "3.6.0"
+walkdir = "3.1.1"
+
+[dev-dependencies]
+encoding_rs = "0.8.44"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "stream"] }
+tempfile = "3.27.0"

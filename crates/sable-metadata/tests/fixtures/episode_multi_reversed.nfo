@@ -1,0 +1,38 @@
+<episodedetails>
+  <title>Rising (2)</title>
+  <season>1</season>
+  <episode>2</episode>
+  <aired>2004-07-16</aired>
+  <plot>A rescue mission is mounted to free the captured team.</plot>
+  <thumb>https://images.example.org/o/still-2.jpg</thumb>
+  <watched>false</watched>
+  <actor>
+    <name>Joe Flanigan</name>
+    <role>John Sheppard</role>
+    <order>0</order>
+  </actor>
+  <actor>
+    <name>David Hewlett</name>
+    <role>Rodney McKay</role>
+    <order>1</order>
+  </actor>
+</episodedetails>
+<episodedetails>
+  <title>Rising (1)</title>
+  <season>1</season>
+  <episode>1</episode>
+  <aired>2004-07-16</aired>
+  <plot>A new team travels to a distant galaxy and finds a lost city.</plot>
+  <thumb>https://images.example.org/o/still-1.jpg</thumb>
+  <watched>false</watched>
+  <actor>
+    <name>Joe Flanigan</name>
+    <role>John Sheppard</role>
+    <order>0</order>
+  </actor>
+  <actor>
+    <name>David Hewlett</name>
+    <role>Rodney McKay</role>
+    <order>1</order>
+  </actor>
+</episodedetails>

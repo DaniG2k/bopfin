@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<artist>
+    <name>U2</name>
+    <musicBrainzArtistID>a3cb23fc-acd3-4ce0-8f36-1e5aa6a18432</musicBrainzArtistID>
+    <sortname>U2</sortname>
+    <disambiguation>Irish rock band</disambiguation>
+    <genre>Rock</genre>
+    <style>Rock/Pop</style>
+    <mood>Political</mood>
+    <formed>Dublin, Ireland (1976)</formed>
+    <biography>An Irish rock band from Dublin.</biography>
+    <fanart>
+    </fanart>
+    <album>
+        <title>Boy</title>
+        <year>1980</year>
+    </album>
+    <album>
+        <title>The Joshua Tree</title>
+        <year>1987</year>
+    </album>
+</artist>

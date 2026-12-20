@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<movie>
+    <title>Justice League</title>
+    <originaltitle>Justice League</originaltitle>
+    <ratings>
+        <rating name="imdb" max="10" default="true">
+            <value>6.400000</value>
+            <votes>335,583</votes>
+        </rating>
+        <rating name="metacritic" max="10">
+            <value>4.500000</value>
+            <votes>52</votes>
+        </rating>
+    </ratings>
+    <criticrating>7.6</criticrating>
+    <language>en</language>
+    <countrycode>us</countrycode>
+    <customrating>8.7</customrating>
+    <aspectratio>1.777778</aspectratio>
+    <outline>A short summary.</outline>
+    <plot>A longer plot synopsis written for this test.</plot>
+    <tagline>Justice for all.</tagline>
+    <runtime>120</runtime>
+    <playcount>2</playcount>
+    <watched>true</watched>
+    <lastplayed>2021-02-11 07:47:23</lastplayed>
+    <tmdbId>141052</tmdbId>
+    <thumb aspect="set.poster" preview="https://images.example.org/p/set-small.jpg">https://images.example.org/o/set-poster.jpg</thumb>
+    <thumb aspect="set.fanart">https://images.example.org/o/set-fanart.jpg</thumb>
+    <thumb aspect="poster" preview="https://images.example.org/p/poster-1.jpg">https://images.example.org/o/poster-1.jpg</thumb>
+    <thumb aspect="poster" preview="https://images.example.org/p/poster-2.jpg">https://images.example.org/o/poster-2.jpg</thumb>
+    <thumb aspect="poster">C:\media\movies\Justice League (2017).jpg</thumb>
+    <thumb aspect="poster">/media/movies/Justice League (2017).jpg</thumb>
+    <thumb aspect="clearlogo">https://images.example.org/o/logo-1.png</thumb>
+    <thumb aspect="clearlogo">https://images.example.org/o/logo-2.png</thumb>
+    <thumb aspect="banner">https://images.example.org/o/banner-1.jpg</thumb>
+    <thumb aspect="banner">https://images.example.org/o/banner-2.jpg</thumb>
+    <thumb aspect="landscape">https://images.example.org/o/landscape-1.jpg</thumb>
+    <thumb aspect="clearart">https://images.example.org/o/clearart-1.png</thumb>
+    <thumb aspect="discart">https://images.example.org/o/disc-1.png</thumb>
+    <thumb aspect="discart">https://images.example.org/o/disc-2.png</thumb>
+    <thumb aspect="fanart">https://images.example.org/o/aspect-fanart.jpg</thumb>
+    <fanart>
+        <thumb preview="https://images.example.org/p/fa-1.jpg">https://images.example.org/o/block-fanart-1.jpg</thumb>
+        <thumb>https://images.example.org/o/block-fanart-2.jpg</thumb>
+    </fanart>
+    <mpaa>Australia:M</mpaa>
+    <id>tt0974015</id>
+    <uniqueid type="imdb">tt0974015</uniqueid>
+    <uniqueid type="tmdb">141052</uniqueid>
+    <uniqueid type="sonarr">9999</uniqueid>
+    <genre>Action</genre>
+    <genre>Adventure</genre>
+    <genre>Fantasy</genre>
+    <genre>Sci-Fi</genre>
+    <country>USA</country>
+    <country>Canada</country>
+    <set tmdbcolid="702342">
+        <name>Justice League Collection</name>
+        <overview>A superhero team.</overview>
+    </set>
+    <credits>Jerry Siegel</credits>
+    <credits>Joe Shuster</credits>
+    <director>Zack Snyder,</director>
+    <writer>Test</writer>
+    <premiered>2017-11-15</premiered>
+    <enddate>2017-11-16</enddate>
+    <year>2017</year>
+    <status></status>
+    <aired></aired>
+    <studio>DC Comics</studio>
+    <trailer>plugin://plugin.video.youtube/?action=play_video&amp;videoid=dQw4w9WgXcQ</trailer>
+    <fileinfo>
+        <streamdetails>
+            <video>
+                <codec>h264</codec>
+                <aspect>1.777778</aspect>
+                <width>1920</width>
+                <height>1080</height>
+                <durationinseconds>6268</durationinseconds>
+                <format3d>HSBS</format3d>
+            </video>
+            <audio>
+                <codec>truehd</codec>
+                <language>eng</language>
+                <channels>8</channels>
+            </audio>
+            <subtitle>
+                <language>eng</language>
+            </subtitle>
+        </streamdetails>
+    </fileinfo>
+    <actor>
+        <name>Ben Affleck</name>
+        <role>Batman</role>
+        <order>0</order>
+        <thumb>https://images.example.org/people/0.jpg</thumb>
+    </actor>
+    <actor>
+        <name>Henry Cavill</name>
+        <role>Superman</role>
+        <order>1</order>
+        <thumb>https://images.example.org/people/1.jpg</thumb>
+    </actor>
+    <actor>
+        <name>Amy Adams</name>
+        <role>Lois Lane</role>
+        <order>2</order>
+        <thumb>https://images.example.org/people/2.jpg</thumb>
+    </actor>
+    <actor>
+        <name>Gal Gadot</name>
+        <role>Wonder Woman</role>
+        <order>3</order>
+        <thumb>https://images.example.org/people/3.jpg</thumb>
+    </actor>
+    <actor>
+        <name>Ezra Miller</name>
+        <role>The Flash</role>
+        <order>4</order>
+        <thumb>https://images.example.org/people/4.jpg</thumb>
+    </actor>
+    <actor>
+        <name>Jason Momoa</name>
+        <role>Aquaman</role>
+        <order>5</order>
+        <thumb>https://images.example.org/people/5.jpg</thumb>
+    </actor>
+    <actor>
+        <name>Ray Fisher</name>
+        <role>Cyborg</role>
+        <order>6</order>
+        <thumb>https://images.example.org/people/6.jpg</thumb>
+    </actor>
+    <actor>
+        <name>Jeremy Irons</name>
+        <role>Alfred</role>
+        <order>7</order>
+        <thumb>https://images.example.org/people/7.jpg</thumb>
+    </actor>
+    <actor>
+        <name>Diane Lane</name>
+        <role>Martha Kent</role>
+        <order>8</order>
+        <thumb>https://images.example.org/people/8.jpg</thumb>
+    </actor>
+    <actor>
+        <name>Connie Nielsen</name>
+        <role>Hippolyta</role>
+        <order>9</order>
+        <thumb>https://images.example.org/people/9.jpg</thumb>
+    </actor>
+    <actor>
+        <name>J.K. Simmons</name>
+        <role>Commissioner Gordon</role>
+        <order>10</order>
+        <thumb>https://images.example.org/people/10.jpg</thumb>
+    </actor>
+    <actor>
+        <name>Ciarán Hinds</name>
+        <role>Steppenwolf</role>
+        <order>11</order>
+        <thumb>https://images.example.org/people/11.jpg</thumb>
+    </actor>
+    <actor>
+        <name>Amber Heard</name>
+        <role>Mera</role>
+        <order>12</order>
+        <thumb>https://images.example.org/people/12.jpg</thumb>
+    </actor>
+    <actor>
+        <name>Joe Morton</name>
+        <role>Silas Stone</role>
+        <order>13</order>
+        <thumb>https://images.example.org/people/13.jpg</thumb>
+    </actor>
+    <actor>
+        <name>Lisa Loven Kongsli</name>
+        <role>Menalippe</role>
+        <order>14</order>
+        <thumb>https://images.example.org/people/14.jpg</thumb>
+    </actor>
+    <actor>
+        <name>Test Lyricist</name>
+        <type>Lyricist</type>
+        <order>15</order>
+    </actor>
+    <resume>
+        <position>0.000000</position>
+        <total>0.000000</total>
+    </resume>
+    <dateadded>2019-08-06 09:01:18</dateadded>
+</movie>

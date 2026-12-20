@@ -1,0 +1,123 @@
+import { commandLine } from './components';
+import { GITHUB_URL, INSTALL_COMMAND, BENCHMARKS, COMPARISON } from './data';
+import { icons } from './icons';
+import { esc } from './lib/dom';
+import { sharkMark } from './shark';
+import { renderStage } from './views/stage';
+
+export const pages = {
+  '/': 'Home',
+  '/showcase': 'Showcase',
+  '/compare': 'vs Jellyfin & Emby',
+  '/quickstart': 'Quick Start',
+  '/docs': 'Tailscale Docs',
+};
+export type Page = keyof typeof pages;
+export const themes = ['light', 'system', 'dark'] as const;
+
+/** Logo link. `uid` keeps each mark's SVG gradient ids unique on the page. */
+const brand = (uid: string): string => `<a class="brand" href="/">${sharkMark(uid)}bopfin</a>`;
+
+export function navigation(page: Page, theme: string): string {
+  return `<header class="nav wrap">
+    ${brand('nav')}
+    <nav aria-label="Main"><span class="glide-pill nav-pill" aria-hidden="true"></span>${Object.entries(pages)
+      .map(([url, label]) => `<a href="${url}" ${url === page ? 'aria-current="page"' : ''}>${label}</a>`)
+      .join('')}</nav>
+    <div class="tools">
+      <div class="switch theme" role="group" aria-label="Theme" data-active="${theme}"><span class="theme-thumb" aria-hidden="true"></span>${themes
+        .map((key) => {
+          const name = key[0].toUpperCase() + key.slice(1);
+          return `<button data-action="theme" data-theme="${key}" aria-pressed="${theme === key}" aria-label="${name}" title="${name}">${icons[key]}</button>`;
+        })
+        .join('')}</div>
+      <a class="btn github" href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">${icons.github} GitHub</a>
+    </div>
+  </header>`;
+}
+
+export const footer = `<footer class="wrap">${brand('foot')}<span>Open source · MIT License · Made by <a href="https://danielepestilli.com" target="_blank" rel="noopener noreferrer">Daniele</a></span>
+  <a href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">${icons.github} GitHub ${icons.external}</a></footer>`;
+
+function breeze(): string {
+  return `<svg class="breeze" viewBox="0 0 1500 430" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="wind"><stop stop-color="#ffa1af"/><stop offset=".34" stop-color="#ba92fb"/><stop offset=".65" stop-color="#9884ff"/><stop offset="1" stop-color="#56ceb4"/></linearGradient></defs>
+    <g stroke="url(#wind)" fill="none">${Array.from(
+      { length: 11 },
+      (_, i) =>
+        `<path d="M-30 ${94 + i * 13} C270 ${84 - i * 11} 248 ${379 + i * 3} 520 362 S892 300 993 341 S1343 ${-24 + i * 18} 1530 ${157 - i * 11}"/>`,
+    ).join('')}</g>
+  </svg>`;
+}
+
+const start = `<a class="btn primary" href="/quickstart">Quick Start ${icons.arrowRight}</a>`;
+
+export function home(): string {
+  return `<section class="hero">
+    ${breeze()}
+    <div class="eyebrow"><i></i> MIT <b>•</b> Rust <b>•</b> Single Binary</div>
+    <h1>Your movies &amp; music,<br><em>light as air.<svg viewBox="0 0 141 15" aria-hidden="true"><path d="M4 11Q64 -2 137 8" fill="none" stroke="#ffac9a" stroke-width="7" stroke-linecap="round"/></svg></em></h1>
+    <p>A nimble, MIT-licensed Rust alternative to Jellyfin &amp; Emby — cinema-grade movies, true library-wide music shuffle, and instant playlists.</p>
+    <div class="ctas">${start}<a class="btn" href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">${icons.download} Download Free on GitHub</a></div>
+    ${commandLine(INSTALL_COMMAND)}
+  </section>
+  ${renderStage(true)}
+  <div class="metrics">
+    <span>${icons.chip} ~20 MB idle RAM</span>
+    <span>${icons.shuffle} 4 ms full-library shuffle</span>
+  </div>
+  <div class="links content">
+    <a href="/showcase" class="card">${icons.wave}<div><h2>Live Showcase</h2><p>Try cinema, shuffle &amp; transcoding.</p></div>${icons.arrowRight}</a>
+    <a href="/compare" class="card">${icons.compare}<div><h2>vs Jellyfin &amp; Emby</h2><p>Compare speed, memory, design &amp; features.</p></div>${icons.arrowRight}</a>
+  </div>`;
+}
+
+export function compare(): string {
+  return `<section class="content subpage">
+    <h1>Bopfin <em>vs Jellyfin &amp; Emby</em></h1>
+    <p>Faster, lighter, and better-looking than legacy .NET media servers. Illustrative benchmarks — results vary by hardware, library and client.</p>
+    <div class="race-controls">
+      <div class="race-legend">
+        <span class="dir-pill lower">↓ Lower is better</span>
+        <span class="dir-pill higher">↑ Higher is better</span>
+      </div>
+      <button type="button" class="btn ghost race-replay" data-action="replay-race">${icons.shuffle} Replay race</button>
+    </div>
+    <div class="bench">${BENCHMARKS.map((stat, cardIdx) => {
+      const dirLabel = stat.direction === 'lower' ? '↓ Lower is better' : '↑ Higher is better';
+      return `<article class="card race-card" data-race-card="${cardIdx}">
+        <header class="race-head">
+          <div>
+            <h2>${esc(stat.title)}</h2>
+            <span class="dir-pill ${stat.direction}">${dirLabel}</span>
+          </div>
+          <span class="win-pill">${esc(stat.badge)}</span>
+        </header>
+        ${stat.values
+          .map((v, i) => {
+            const isBopfin = i === 0;
+            const name = isBopfin ? 'Bopfin (Rust)' : 'Jellyfin / Emby (.NET)';
+            const cls = isBopfin ? 'lane bopfin' : 'lane jellyfin';
+            const pct = stat.pct[i];
+            return `<div class="${cls}" data-lane="${i}">
+              <div class="lane-meta">
+                <span class="lane-name">${name}${isBopfin ? ' <em class="lead-dot" aria-hidden="true"></em>' : ''}</span>
+                <strong data-counter="${cardIdx}-${i}">${esc(v)}</strong>
+              </div>
+              <div class="race-track" role="progressbar" aria-label="${esc(name + ' ' + stat.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
+                <div class="bar-fill">
+                  <span class="runner" aria-hidden="true"></span>
+                </div>
+              </div>
+            </div>`;
+          })
+          .join('')}
+      </article>`;
+    }).join('')}</div>
+    <div class="card table"><table aria-label="Feature comparison">
+      <thead><tr><th>Features</th><th>Bopfin</th><th>Jellyfin</th><th>Emby</th></tr></thead>
+      <tbody>${COMPARISON.map(([key, a, b, c]) => `<tr><th scope="row">${esc(key)}</th><td>${esc(a)}</td><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join('')}</tbody>
+    </table></div>
+    <div class="ctas">${start}</div>
+  </section>`;
+}

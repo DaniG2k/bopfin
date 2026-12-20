@@ -1,0 +1,47 @@
+services:
+  bopfin:
+    image: ghcr.io/danig2k/bopfin:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bopfin
+    restart: unless-stopped
+    ports:
+      # Only reachable from this machine, since whoever gets there first completes the setup.
+      # Afterwards, put a reverse proxy with HTTPS in front of it, or use "8096:8096" to open it
+      # to the whole network. Docker's port forwarding bypasses firewalls such as ufw.
+      - "127.0.0.1:8096:8096"
+    environment:
+      BOPFIN_HOST: "0.0.0.0"
+      BOPFIN_PORT: "8096"
+      BOPFIN_DATA_DIR: "/data"
+      RUST_LOG: "info"
+      # Which GPU to use for VAAPI, on machines with more than one (see `ls /dev/dri`).
+      BOPFIN_VAAPI_DEVICE: "${BOPFIN_VAAPI_DEVICE:-/dev/dri/renderD128}"
+      TZ: "UTC"
+    volumes:
+      # Persistent SQLite database (WAL + FTS5) and cached artwork
+      - bopfin_data:/data
+      # Mount your existing media library read-only (Jellyfin/Kodi layout works out of the box)
+      - ${BOPFIN_MEDIA_DIR:-${SABLE_MEDIA_DIR:-/media}}:/media:ro
+    # Hardware acceleration passthrough (Intel QSV / VAAPI / AMD VAAPI on Linux)
+    # On macOS / Windows Docker Desktop, comment out the `devices` and `group_add` sections below.
+    devices:
+      - /dev/dri:/dev/dri
+    # The group that owns the GPU has a different number on every distribution, and only the number
+    # matters in here: BOPFIN_RENDER_GID=$(stat -c %g /dev/dri/renderD128) docker compose up -d
+    group_add: ["${BOPFIN_RENDER_GID:-989}"]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8096/api/v1/system/status"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  # To keep the data of an installation from when this was called Sable, replace `driver` with
+  # `external: true` and `name: <project>_sable_data` (see `docker volume ls`).
+  bopfin_data:
+    driver: local

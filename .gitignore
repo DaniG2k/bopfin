@@ -1,0 +1,25 @@
+# Rust
+/server/target
+**/target/
+Cargo.lock.bak
+
+# Node / Bun
+node_modules/
+/web/dist/
+/site/dist/
+.vite/
+
+# Local runtime data
+*.db
+*.db-shm
+*.db-wal
+.sable-data/
+/tmp/
+
+# OS & Editor
+.DS_Store
+.vscode/
+.idea/
+*.swp
+.env
+.env.local

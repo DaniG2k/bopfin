@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<musicvideo>
+  <title>Dancing Queen</title>
+  <album>Arrival</album>
+  <artist>ABBA</artist>
+  <genre>Pop</genre>
+  <director>John Smith</director>
+  <premiered>1976-01-01</premiered>
+  <year>1976</year>
+  <studio>Studio 54</studio>
+  <runtime>2</runtime>
+</musicvideo>
