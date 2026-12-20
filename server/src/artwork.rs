@@ -82,10 +82,23 @@ impl ArtStore {
     }
 
     /// Removes images that no row refers to any more.
-    pub fn collect_garbage(&self, conn: &Connection) -> rusqlite::Result<usize> {
-        let unused: Vec<String> = conn
-            .prepare(
-                "SELECT hash FROM artwork WHERE hash NOT IN (
+    pub fn collect_garbage(&self, conn: &mut Connection) -> rusqlite::Result<usize> {
+        self.remove_unused(conn, None)
+    }
+
+    /// Removes one image, unless something still refers to it. True if it was removed.
+    pub fn release(&self, conn: &mut Connection, hash: &str) -> rusqlite::Result<bool> {
+        Ok(self.remove_unused(conn, Some(hash))? > 0)
+    }
+
+    /// All under the write lock: anything that stores an image and refers to it in the same
+    /// write transaction, such as an uploaded backdrop, can never lose its file to a
+    /// collection that judged it unused a moment earlier.
+    fn remove_unused(&self, conn: &mut Connection, only: Option<&str>) -> rusqlite::Result<usize> {
+        let tx = db::write_tx(conn)?;
+        let unused: Vec<String> = tx
+            .prepare_cached(
+                "SELECT hash FROM artwork WHERE (?1 IS NULL OR hash = ?1) AND hash NOT IN (
                      SELECT poster_art FROM media_items WHERE poster_art IS NOT NULL
                      UNION SELECT backdrop_art FROM media_items WHERE backdrop_art IS NOT NULL
                      UNION SELECT thumb_art FROM media_items WHERE thumb_art IS NOT NULL
@@ -93,19 +106,24 @@ impl ArtStore {
                      UNION SELECT backdrop_art FROM shows WHERE backdrop_art IS NOT NULL
                      UNION SELECT art_hash FROM tracks WHERE art_hash IS NOT NULL
                      UNION SELECT art_hash FROM albums WHERE art_hash IS NOT NULL
-                     UNION SELECT art_hash FROM artists WHERE art_hash IS NOT NULL)",
+                     UNION SELECT art_hash FROM artists WHERE art_hash IS NOT NULL
+                     UNION SELECT value FROM settings WHERE key = 'background_hash')",
             )?
-            .query_map([], |r| r.get(0))?
+            .query_map([only], |r| r.get(0))?
             .collect::<Result<_, _>>()?;
         for hash in &unused {
-            conn.execute("DELETE FROM artwork WHERE hash = ?1", [hash])?;
+            tx.execute("DELETE FROM artwork WHERE hash = ?1", [hash])?;
+            // Before the commit: should it fail, the rows are still unused, and `store`
+            // writes a missing file again.
             let _ = std::fs::remove_file(self.path(hash));
         }
+        tx.commit()?;
         Ok(unused.len())
     }
 }
 
-fn sniff(data: &[u8]) -> Option<&'static str> {
+/// The type of a JPEG, PNG or WebP image, judged by its first bytes.
+pub fn sniff(data: &[u8]) -> Option<&'static str> {
     match data {
         [0xFF, 0xD8, 0xFF, ..] => Some("image/jpeg"),
         [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1A, b'\n', ..] => Some("image/png"),

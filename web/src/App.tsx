@@ -8,6 +8,7 @@ import { ToastProvider } from "./context/ToastContext";
 import { VideoPlayerProvider, useVideoPlayer } from "./context/VideoPlayerContext";
 import { AudioPlayerBar } from "./components/AudioPlayerBar";
 import { AuthBackdrop } from "./components/AuthBackdrop";
+import { BackdropLayer } from "./components/BackdropLayer";
 import { CinemaVideoPlayerHost } from "./components/CinemaVideoPlayer";
 import { CommandSearch } from "./components/CommandSearch";
 import { MediaDetailModal } from "./components/MediaDetailModal";
@@ -147,6 +148,7 @@ export function App() {
   return (
     <ToastProvider>
       <AuthProvider>
+        <BackdropLayer />
         <Gate />
       </AuthProvider>
     </ToastProvider>

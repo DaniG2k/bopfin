@@ -4,14 +4,14 @@ import { icons } from './icons';
 import { esc } from './lib/dom';
 import { sharkMark } from './shark';
 import { renderStage } from './views/stage';
+import { quickstart } from './views/install';
 
 export const pages = {
   '/': 'Home',
   '/showcase': 'Showcase',
   '/compare': 'vs Jellyfin & Emby',
-  '/quickstart': 'Quick Start',
-  '/docs': 'Tailscale Docs',
 };
+export const DOCS_URL = 'https://docs.bopfin.com';
 export type Page = keyof typeof pages;
 export const themes = ['light', 'system', 'dark'] as const;
 
@@ -23,7 +23,7 @@ export function navigation(page: Page, theme: string): string {
     ${brand('nav')}
     <nav aria-label="Main"><span class="glide-pill nav-pill" aria-hidden="true"></span>${Object.entries(pages)
       .map(([url, label]) => `<a href="${url}" ${url === page ? 'aria-current="page"' : ''}>${label}</a>`)
-      .join('')}</nav>
+      .join('')}<a href="${DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a></nav>
     <div class="tools">
       <div class="switch theme" role="group" aria-label="Theme" data-active="${theme}"><span class="theme-thumb" aria-hidden="true"></span>${themes
         .map((key) => {
@@ -37,7 +37,8 @@ export function navigation(page: Page, theme: string): string {
 }
 
 export const footer = `<footer class="wrap">${brand('foot')}<span>Open source · MIT License · Made by <a href="https://danielepestilli.com" target="_blank" rel="noopener noreferrer">Daniele</a></span>
-  <a href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">${icons.github} GitHub ${icons.external}</a></footer>`;
+  <a href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">${icons.github} GitHub ${icons.external}</a></footer>
+  <button type="button" class="back-to-top" data-action="back-to-top" aria-label="Back to top" title="Back to top" tabindex="-1">${icons.arrowUp}<span>Top</span></button>`;
 
 function breeze(): string {
   return `<svg class="breeze" viewBox="0 0 1500 430" preserveAspectRatio="none" aria-hidden="true">
@@ -50,7 +51,7 @@ function breeze(): string {
   </svg>`;
 }
 
-const start = `<a class="btn primary" href="/quickstart">Quick Start ${icons.arrowRight}</a>`;
+const start = `<a class="btn primary" href="/#quickstart">Quick Start ${icons.arrowRight}</a>`;
 
 export function home(): string {
   return `<section class="hero">
@@ -69,7 +70,8 @@ export function home(): string {
   <div class="links content">
     <a href="/showcase" class="card">${icons.wave}<div><h2>Live Showcase</h2><p>Try cinema, shuffle &amp; transcoding.</p></div>${icons.arrowRight}</a>
     <a href="/compare" class="card">${icons.compare}<div><h2>vs Jellyfin &amp; Emby</h2><p>Compare speed, memory, design &amp; features.</p></div>${icons.arrowRight}</a>
-  </div>`;
+  </div>
+  <div id="quickstart">${quickstart()}</div>`;
 }
 
 export function compare(): string {

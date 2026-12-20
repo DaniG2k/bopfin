@@ -31,6 +31,8 @@ interface AuthContextValue {
   setup: (request: SetupRequest) => Promise<void>;
   retry: () => void;
   refreshSystem: () => Promise<void>;
+  /** Applies a change to `system` right away, ahead of the next `refreshSystem`. */
+  patchSystem: (patch: Partial<SystemStatus>) => void;
   startScan: (libraryId: string | null) => Promise<void>;
   bumpLibrary: () => void;
 }
@@ -54,12 +56,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const scanningRef = useRef(false);
   const pollNowRef = useRef<() => void>(() => undefined);
 
+  /**
+   * Bumped by everything that writes `system`. A status read that was already in flight when
+   * something newer was written (an optimistic `patchSystem`, a later refresh) describes the
+   * past, and is dropped instead of overwriting it.
+   */
+  const systemGen = useRef(0);
+
   const refreshSystem = useCallback(async () => {
+    const mine = ++systemGen.current;
     try {
-      setSystem(await api.status());
+      const status = await api.status();
+      if (mine === systemGen.current) setSystem(status);
     } catch {
       // Keep the last known status; the next refresh will catch up.
     }
+  }, []);
+
+  const patchSystem = useCallback((patch: Partial<SystemStatus>) => {
+    systemGen.current += 1;
+    setSystem((previous) => (previous ? { ...previous, ...patch } : previous));
   }, []);
 
   const bumpLibrary = useCallback(() => setLibraryRevision((revision) => revision + 1), []);
@@ -71,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     (async () => {
       const status = await api.status(controller.signal);
       if (controller.signal.aborted) return;
+      systemGen.current += 1;
       setSystem(status);
       if (!status.initialized) {
         setPhase("setup");
@@ -194,9 +211,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const response = await api.setup(request);
       resetUserCaches();
       setUser(response.user);
-      setSystem((previous) =>
-        previous ? { ...previous, initialized: true, server_name: request.server_name } : previous,
-      );
+      patchSystem({ initialized: true, server_name: request.server_name });
       setPhase("ready");
       if (request.libraries.length > 0) {
         try {
@@ -208,7 +223,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       void refreshSystem();
     },
-    [refreshSystem, startScan],
+    [patchSystem, refreshSystem, startScan],
   );
 
   const retry = useCallback(() => setBootNonce((nonce) => nonce + 1), []);
@@ -226,10 +241,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setup,
       retry,
       refreshSystem,
+      patchSystem,
       startScan,
       bumpLibrary,
     }),
-    [phase, system, user, scan, libraryRevision, login, logout, setup, retry, refreshSystem, startScan, bumpLibrary],
+    [phase, system, user, scan, libraryRevision, login, logout, setup, retry, refreshSystem, patchSystem, startScan, bumpLibrary],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

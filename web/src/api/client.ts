@@ -3,6 +3,7 @@ import type {
   AlbumSort,
   Artist,
   AuthResponse,
+  BackdropUpload,
   CinemaHome,
   CreateUserRequest,
   FsBrowseResponse,
@@ -81,6 +82,25 @@ function buildQuery(query?: Query): string {
   return text ? `?${text}` : "";
 }
 
+function networkError(): ApiError {
+  return new ApiError(0, "network_error", "Can't reach the Bopfin server.");
+}
+
+/** Builds the error for a failed response and tells the session listeners about 401s. */
+function responseError(status: number, statusText: string, data: unknown, quiet = false): ApiError {
+  let code = `http_${status}`;
+  let message = statusText || `Request failed (${status})`;
+  if (typeof data === "object" && data !== null && "error" in data) {
+    const err = (data as { error?: { code?: unknown; message?: unknown } }).error;
+    if (typeof err?.code === "string") code = err.code;
+    if (typeof err?.message === "string") message = err.message;
+  }
+  if (status === 401 && !quiet) {
+    for (const listener of unauthorizedListeners) listener();
+  }
+  return new ApiError(status, code, message);
+}
+
 async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
   const hasBody = options.body !== undefined;
   let response: Response;
@@ -97,31 +117,39 @@ async function request<T>(method: string, path: string, options: RequestOptions 
     });
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
-    throw new ApiError(0, "network_error", "Can't reach the Bopfin server.");
+    throw networkError();
   }
 
   if (!response.ok) {
-    let code = `http_${response.status}`;
-    let message = response.statusText || `Request failed (${response.status})`;
-    try {
-      const data: unknown = await response.json();
-      if (typeof data === "object" && data !== null && "error" in data) {
-        const err = (data as { error?: { code?: unknown; message?: unknown } }).error;
-        if (typeof err?.code === "string") code = err.code;
-        if (typeof err?.message === "string") message = err.message;
-      }
-    } catch {
-      // Non-JSON error body: keep the HTTP status text.
-    }
-    if (response.status === 401 && !options.quiet) {
-      for (const listener of unauthorizedListeners) listener();
-    }
-    throw new ApiError(response.status, code, message);
+    // A non-JSON error body keeps the HTTP status text.
+    const data: unknown = await response.json().catch(() => null);
+    throw responseError(response.status, response.statusText, data, options.quiet);
   }
 
   if (response.status === 204) return undefined as T;
   const text = await response.text();
   return (text ? JSON.parse(text) : undefined) as T;
+}
+
+/** Sends a file as the raw request body. `fetch` can't report upload progress, so this one goes through XHR. */
+function sendFile<T>(method: string, path: string, file: File, onProgress?: (fraction: number) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, `${API_BASE}${path}`);
+    xhr.withCredentials = true;
+    xhr.responseType = "json";
+    xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+    xhr.setRequestHeader("Accept", "application/json");
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) onProgress?.(event.loaded / event.total);
+    };
+    xhr.onerror = () => reject(networkError());
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response as T);
+      else reject(responseError(xhr.status, xhr.statusText, xhr.response));
+    };
+    xhr.send(file);
+  });
 }
 
 const get = <T>(path: string, options?: RequestOptions) => request<T>("GET", path, options);
@@ -186,8 +214,11 @@ export const api = {
   startScan: (libraryId: string | null) =>
     post<{ started: boolean }>("/libraries/scan", { library_id: libraryId }),
   scanStatus: (signal?: AbortSignal) => get<ScanStatus>("/libraries/scan/status", { signal }),
-  settings: () => get<Settings>("/settings"),
+  settings: (signal?: AbortSignal) => get<Settings>("/settings", { signal }),
   updateSettings: (patch: SettingsPatch) => request<Settings | undefined>("PATCH", "/settings", { body: patch }),
+  uploadBackdrop: (file: File, onProgress?: (fraction: number) => void) =>
+    sendFile<BackdropUpload>("PUT", "/settings/backdrop", file, onProgress),
+  deleteBackdrop: () => del("/settings/backdrop"),
   browse: (path: string, options?: { quiet?: boolean }) =>
     get<FsBrowseResponse>("/filesystem/browse", { query: { path }, quiet: options?.quiet }),
 

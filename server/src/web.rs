@@ -21,7 +21,7 @@ mod assets {
 
 const INDEX: &str = "index.html";
 /// Vite puts a content hash into every file name below `assets/`.
-const IMMUTABLE: &str = "public, max-age=31536000, immutable";
+pub const IMMUTABLE: &str = "public, max-age=31536000, immutable";
 
 pub fn is_fallback() -> bool {
     assets::IS_FALLBACK

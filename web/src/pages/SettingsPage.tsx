@@ -1,11 +1,14 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
 import {
+  Check,
   CircleCheck,
   Cpu,
   Database,
   FolderPlus,
+  ImageUp,
   KeyRound,
   LogOut,
+  Palette,
   RefreshCw,
   Server,
   ShieldCheck,
@@ -17,12 +20,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { AUDIO_QUALITIES, api, errorMessage } from "../api/client";
-import type { HwAccel, Library, LibraryInput, ScanStatus, Settings, SettingsPatch, ShuffleMode, User, UserRole } from "../api/types";
-import { formatCount, formatDate, formatRelative, plural } from "../lib/format";
-import { useAsync } from "../lib/hooks";
+import type { BackgroundPreset, HwAccel, Library, LibraryInput, ScanStatus, Settings, SettingsPatch, ShuffleMode, User, UserRole } from "../api/types";
+import { formatBytes, formatCount, formatDate, formatRelative, plural } from "../lib/format";
+import { useAsync, type AsyncState } from "../lib/hooks";
 import { useAudioEngine, useAudioPlayer } from "../context/AudioPlayerContext";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
+import { BACKDROP_SCENES, SCENE_FIT, sceneSrc } from "../components/BackdropLayer";
 import { LibraryFields, libraryKindMeta } from "../components/LibraryFields";
 import { ErrorState, FormError, Modal, Pill, Segmented, Spinner, cx } from "../components/ui";
 
@@ -285,6 +289,320 @@ function LibrariesSection() {
           confirmLabel="Remove library"
           onConfirm={() => remove(removing)}
           onClose={() => setRemoving(null)}
+        />
+      )}
+    </Section>
+  );
+}
+
+// ── Appearance: the server-wide background ───────────────────────────────────
+
+const BACKDROP_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const BACKDROP_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"];
+const BACKDROP_MAX_BYTES = 8 * 1024 * 1024;
+
+/** The default wash in miniature: the same three pastel blooms the page itself wears. */
+const PASTEL_WASH =
+  "radial-gradient(ellipse 60% 75% at 6% 48%, #ffe4e6, transparent), radial-gradient(ellipse 55% 65% at 94% 62%, #d1fae5, transparent), radial-gradient(ellipse 70% 75% at 64% 24%, #e0e7ff, transparent)";
+
+function backdropProblem(file: File): string | null {
+  const name = file.name.toLowerCase();
+  // Some systems hand over files without a MIME type; fall back to the extension.
+  const supported = file.type ? BACKDROP_TYPES.includes(file.type) : BACKDROP_EXTENSIONS.some((extension) => name.endsWith(extension));
+  if (!supported) return "Choose a JPG, PNG or WebP image.";
+  if (file.size > BACKDROP_MAX_BYTES) return `That image is ${formatBytes(file.size)}. Backgrounds can be up to 8 MB.`;
+  return null;
+}
+
+function ActivePill({ busy }: { busy: boolean }) {
+  return (
+    <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-primary py-0.5 pr-2.5 pl-1.5 text-[11px] font-bold text-on-primary shadow-card">
+      {busy ? <Spinner className="size-3" /> : <Check className="size-3" strokeWidth={3} aria-hidden />}
+      Active
+    </span>
+  );
+}
+
+function BackdropCard({
+  name,
+  caption,
+  selected,
+  busy,
+  onSelect,
+  children,
+}: {
+  name: string;
+  caption: string;
+  selected: boolean;
+  busy: boolean;
+  /** Omitted for members, who see the cards but can't change the choice. */
+  onSelect?: () => void;
+  children: ReactNode;
+}) {
+  const className = cx(
+    "block w-full rounded-2xl border p-1.5 text-left transition",
+    selected ? "border-accent bg-lilac ring-3 ring-accent/35" : "border-edge bg-soft",
+  );
+  const body = (
+    <>
+      <span className="relative block aspect-[2/1] overflow-hidden rounded-xl border border-edge bg-paper">
+        {children}
+        {selected && <ActivePill busy={busy} />}
+      </span>
+      <span className="block px-1.5 pt-2.5 pb-1">
+        <span className="block truncate text-sm font-semibold text-ink">{name}</span>
+        <span className="block truncate text-xs text-muted">{caption}</span>
+      </span>
+    </>
+  );
+  if (!onSelect) {
+    return (
+      <div role="listitem" aria-current={selected || undefined} className={className}>
+        {body}
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      onClick={onSelect}
+      className={cx(className, "cursor-pointer hover:border-accent active:scale-[.985]", !selected && "hover:-translate-y-0.5 hover:shadow-card")}
+    >
+      {body}
+    </button>
+  );
+}
+
+/** The admin's server settings, loaded once by the page and shared by every section that reads them. Members have none. */
+type SettingsState = AsyncState<Settings | null>;
+
+/** Folds what a save reported (or what is known to have changed) into the loaded settings. */
+function mergeSettings({ setData }: SettingsState, patch: Partial<Settings>): void {
+  setData((previous) => previous && { ...previous, ...patch });
+}
+
+function AppearanceSection({ settings }: { settings: SettingsState }) {
+  const notify = useToast();
+  const { isAdmin, system, patchSystem, refreshSystem } = useAuth();
+  const preset = system?.background_preset ?? "default";
+  const activeUrl = system?.background_url ?? null;
+  const fileInput = useRef<HTMLInputElement | null>(null);
+  const [pending, setPending] = useState<BackgroundPreset | null>(null);
+  // `system` only reports the upload's URL while it is the active background. Remember it for
+  // servers whose settings don't say what they retain.
+  const [storedUrl, setStoredUrl] = useState<string | null>(activeUrl);
+  const [uploading, setUploading] = useState<{ preview: string; progress: number } | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  useEffect(() => {
+    if (activeUrl) setStoredUrl(activeUrl);
+  }, [activeUrl]);
+
+  const customActive = preset === "custom";
+  // The server keeps the upload while a scene is chosen, and the admin settings keep saying so:
+  // after a reload the image can still be shown, switched back to, or removed.
+  const retained = settings.data?.has_custom_background;
+  const hasCustom = customActive || (retained ?? storedUrl !== null);
+  const customUrl = (customActive ? activeUrl : null) ?? (retained === false ? null : (settings.data?.custom_background_url ?? storedUrl));
+  const imageUrl = uploading?.preview ?? customUrl;
+  const busy = pending !== null || uploading !== null;
+
+  const choose = async (next: BackgroundPreset, label: string) => {
+    if (busy || next === preset) return;
+    const previous = { background_preset: preset, background_url: activeUrl };
+    setPending(next);
+    // Show the new background straight away; the save catches up behind it.
+    patchSystem({ background_preset: next, background_url: next === "custom" ? customUrl : null });
+    try {
+      const saved = await api.updateSettings({ background_preset: next });
+      if (saved?.background_preset) patchSystem({ background_preset: saved.background_preset, background_url: saved.background_url ?? null });
+      mergeSettings(settings, saved ?? { background_preset: next });
+      notify(`Background: ${label}`, "success");
+      void refreshSystem();
+    } catch (cause) {
+      patchSystem(previous);
+      // Rolling back drops any status read that was in flight, so ask again for the truth.
+      void refreshSystem();
+      notify(errorMessage(cause, "Couldn't change the background."), "error");
+    } finally {
+      setPending(null);
+    }
+  };
+
+  const upload = async (file: File | undefined) => {
+    if (!file || busy) return;
+    const problem = backdropProblem(file);
+    setUploadError(problem);
+    if (problem) return;
+    const preview = URL.createObjectURL(file);
+    setUploading({ preview, progress: 0 });
+    try {
+      const result = await api.uploadBackdrop(file, (progress) => setUploading((current) => current && { ...current, progress }));
+      patchSystem(result);
+      // The image behind the old admin-only URL is gone; the next save reports the new one.
+      mergeSettings(settings, { has_custom_background: true, custom_background_url: null, ...result });
+      notify("Custom background uploaded", "success");
+      void refreshSystem();
+    } catch (cause) {
+      setUploadError(errorMessage(cause, "Couldn't upload that image."));
+    } finally {
+      URL.revokeObjectURL(preview);
+      setUploading(null);
+    }
+  };
+
+  const remove = async () => {
+    try {
+      await api.deleteBackdrop();
+      setStoredUrl(null);
+      const reverted = customActive ? ({ background_preset: "default", background_url: null } as const) : null;
+      if (reverted) patchSystem(reverted);
+      mergeSettings(settings, { ...reverted, has_custom_background: false, custom_background_url: null });
+      notify("Custom background removed", "success");
+      void refreshSystem();
+    } catch (cause) {
+      notify(errorMessage(cause, "Couldn't remove the image."), "error");
+    }
+  };
+
+  const onDrag = (event: DragEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    setDragging(true);
+  };
+  const onDragLeave = (event: DragEvent<HTMLButtonElement>) => {
+    // Moving onto the zone's own children also fires `dragleave`.
+    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+    setDragging(false);
+  };
+  const onDrop = (event: DragEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    setDragging(false);
+    void upload(event.dataTransfer.files[0]);
+  };
+
+  const percent = Math.round((uploading?.progress ?? 0) * 100);
+  const cardProps = (id: BackgroundPreset, name: string) => ({
+    name,
+    selected: preset === id,
+    busy: pending === id,
+    onSelect: isAdmin ? () => void choose(id, name) : undefined,
+  });
+
+  return (
+    <Section
+      icon={Palette}
+      title="Appearance & Server Background"
+      description={isAdmin ? "The scene behind every page. Everyone who signs in to this server sees your choice." : "The scene behind every page, chosen by this server's admin."}
+    >
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3" role={isAdmin ? "radiogroup" : "list"} aria-label="Server background">
+        <BackdropCard {...cardProps("default", "Default Pastel")} caption="Bopfin's airy pastel wash">
+          <span className="absolute inset-0 opacity-80 [[data-theme=dark]_&]:opacity-20" style={{ background: PASTEL_WASH }} />
+        </BackdropCard>
+        {BACKDROP_SCENES.map((scene) => (
+          <BackdropCard key={scene.id} {...cardProps(scene.id, scene.name)} caption={scene.caption}>
+            <img src={sceneSrc(scene.id)} alt="" loading="lazy" draggable={false} className={cx("absolute inset-0", SCENE_FIT)} />
+          </BackdropCard>
+        ))}
+      </div>
+
+      {(isAdmin || customActive) && (
+        <div className="mt-6">
+          <span className="field-label">Custom background image</span>
+          <div className={cx("grid gap-3 rounded-2xl border p-3 transition", customActive ? "border-accent bg-lilac ring-3 ring-accent/35" : "border-edge bg-soft", imageUrl && "sm:grid-cols-[15rem_1fr]")}>
+            {imageUrl && (
+              <div className="relative aspect-[2/1] overflow-hidden rounded-xl border border-edge bg-paper sm:aspect-auto sm:min-h-32">
+                <img src={imageUrl} alt="Custom background preview" className={cx("absolute inset-0 h-full w-full object-cover transition", uploading && "opacity-60")} />
+                {customActive && !uploading && <ActivePill busy={pending === "custom"} />}
+              </div>
+            )}
+            <div className="flex min-w-0 flex-col gap-3">
+              {isAdmin ? (
+                <>
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    className="sr-only"
+                    tabIndex={-1}
+                    aria-hidden
+                    accept={[...BACKDROP_EXTENSIONS, ...BACKDROP_TYPES].join(",")}
+                    onChange={(event) => {
+                      void upload(event.target.files?.[0]);
+                      // Picking the same file again should still fire `change`.
+                      event.target.value = "";
+                    }}
+                  />
+                  <button
+                    type="button"
+                    // Never `disabled`: a disabled button ignores drops, and the browser would open the file instead.
+                    aria-busy={uploading !== null}
+                    onClick={() => !uploading && fileInput.current?.click()}
+                    onDragEnter={onDrag}
+                    onDragOver={onDrag}
+                    onDragLeave={onDragLeave}
+                    onDrop={onDrop}
+                    className={cx(
+                      "flex min-h-32 flex-1 flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed px-4 py-5 text-center transition",
+                      uploading ? "cursor-progress" : "cursor-pointer",
+                      dragging ? "border-accent bg-lilac" : "border-edge bg-card hover:border-accent",
+                    )}
+                  >
+                    {uploading ? (
+                      <>
+                        <span className="text-sm font-semibold text-ink" aria-live="polite">
+                          {percent < 100 ? `Uploading… ${percent}%` : "Finishing up…"}
+                        </span>
+                        <span className="mt-1 block h-1.5 w-full max-w-64 overflow-hidden rounded-full bg-soft" role="progressbar" aria-label="Upload progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+                          <span className="progress-fill block h-full rounded-full transition-[width] duration-200" style={{ width: `${percent}%` }} />
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="flex size-10 items-center justify-center rounded-xl bg-lilac text-violet">
+                          <ImageUp className="size-5" aria-hidden />
+                        </span>
+                        <span className="text-sm font-semibold text-ink">
+                          {dragging ? "Drop to upload" : hasCustom ? "Drop a new image here, or click to replace" : "Drop an image here, or click to browse"}
+                        </span>
+                        <span className="text-xs text-muted">JPG, PNG or WebP · up to 8 MB</span>
+                      </>
+                    )}
+                  </button>
+                  <p className="text-xs text-muted">When active, a custom background is visible on the sign-in screen too.</p>
+                  <FormError message={uploadError} />
+                  {hasCustom && !uploading && (
+                    <div className="flex flex-wrap gap-2">
+                      {!customActive && (
+                        <button type="button" className="btn btn-primary cursor-pointer" disabled={busy} onClick={() => void choose("custom", "Custom image")}>
+                          Use this image
+                        </button>
+                      )}
+                      <button type="button" className="btn btn-danger cursor-pointer" disabled={busy} onClick={() => setRemoving(true)}>
+                        <Trash2 className="size-4" aria-hidden />
+                        Remove custom image
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p className="text-sm text-muted">This server uses an image its admin uploaded.</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!isAdmin && <p className="mt-4 text-xs text-muted">Only admins can change the server background.</p>}
+
+      {removing && (
+        <ConfirmModal
+          title="Remove the custom image?"
+          message={customActive ? "The image is deleted from the server and everyone goes back to the Default Pastel background." : "The image is deleted from the server. The current background stays as it is."}
+          confirmLabel="Remove image"
+          onConfirm={remove}
+          onClose={() => setRemoving(false)}
         />
       )}
     </Section>
@@ -647,17 +965,18 @@ function AccountSection() {
   );
 }
 
-function AdminSettings() {
+function AdminSettings({ settings }: { settings: SettingsState }) {
   const notify = useToast();
   const { refreshSystem } = useAuth();
-  const { data, error, reload, setData } = useAsync(() => api.settings(), []);
+  const { data, error, reload, setData } = settings;
 
   const save: SaveSettings = async (patch, message) => {
     try {
       const updated = await api.updateSettings(patch);
       // Servers may answer 204; fold the patch into what we already have in that case.
       setData((previous) => {
-        if (updated) return updated;
+        // Merged, so facts a save doesn't repeat (the retained custom background) survive it.
+        if (updated) return { ...previous, ...updated };
         if (!previous) return previous;
         const { tmdb_api_key: tmdbKey, ...rest } = patch;
         return { ...previous, ...rest, tmdb_api_key_set: previous.tmdb_api_key_set || Boolean(tmdbKey) };
@@ -685,10 +1004,13 @@ function AdminSettings() {
 
 export function SettingsPage() {
   const { isAdmin, system } = useAuth();
+  // Only admins may read the server settings; members get the sections that work without them.
+  const settings: SettingsState = useAsync((signal) => (isAdmin ? api.settings(signal) : Promise.resolve(null)), [isAdmin]);
   const [section, setSection] = useState("all");
   const sections = [
     { id: "all", label: "All" },
     { id: "libraries", label: "Libraries" },
+    { id: "appearance", label: "Appearance" },
     ...(isAdmin ? [{ id: "server", label: "Server" }] : []),
     { id: "playback", label: "Playback" },
     { id: "account", label: "Account" },
@@ -708,7 +1030,8 @@ export function SettingsPage() {
       {/* Keep forms mounted so changing sections preserves unsaved edits. */}
       <div className="mt-6 grid grid-cols-1 gap-6">
         <div hidden={hidden("libraries")}><LibrariesSection /></div>
-        {isAdmin && <div hidden={hidden("server")} className="space-y-6"><AdminSettings /></div>}
+        <div hidden={hidden("appearance")}><AppearanceSection settings={settings} /></div>
+        {isAdmin && <div hidden={hidden("server")} className="space-y-6"><AdminSettings settings={settings} /></div>}
         <div hidden={hidden("playback")}><PlaybackSection /></div>
         <div hidden={hidden("account")}><AccountSection /></div>
       </div>

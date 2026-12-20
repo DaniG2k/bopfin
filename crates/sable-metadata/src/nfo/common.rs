@@ -7,6 +7,8 @@ use crate::model::{
 };
 use crate::xml::Node;
 use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime};
+use std::collections::HashSet;
+use std::hash::Hash;
 
 /// Which kind of document is being read; it only changes a few tag choices.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,19 +78,24 @@ pub(super) fn split_list(text: &str) -> impl Iterator<Item = String> + '_ {
         .map(str::to_owned)
 }
 
-pub(super) fn push_unique(list: &mut Vec<String>, value: String) {
-    if !list.contains(&value) {
-        list.push(value);
+/// Appends the `items` that are not in `list` yet, each only once, keeping the order in
+/// which they were first seen. Linear in the total, unlike calling `contains` per item.
+pub(super) fn extend_unique<T: Eq + Hash + Clone>(
+    list: &mut Vec<T>,
+    items: impl IntoIterator<Item = T>,
+) {
+    let mut seen: HashSet<T> = list.iter().cloned().collect();
+    for item in items {
+        if !seen.contains(&item) {
+            seen.insert(item.clone());
+            list.push(item);
+        }
     }
 }
 
 fn collect_list(root: &Node, name: &str) -> Vec<String> {
     let mut out = Vec::new();
-    for text in root.texts(name) {
-        for item in split_list(text) {
-            push_unique(&mut out, item);
-        }
-    }
+    extend_unique(&mut out, root.texts(name).flat_map(split_list));
     out
 }
 
@@ -201,35 +208,23 @@ fn read_actor(node: &Node) -> Option<Person> {
     })
 }
 
-fn push_person(people: &mut Vec<Person>, person: Person) {
-    if !people.contains(&person) {
-        people.push(person);
-    }
-}
-
 fn read_people(root: &Node, common: &mut NfoCommon) {
-    let credit = |name: &str, kind: PersonKind, people: &mut Vec<Person>| {
-        for text in root.texts(name) {
-            for person in split_list(text) {
-                push_person(
-                    people,
-                    Person {
-                        name: person,
-                        kind: kind.clone(),
-                        role: None,
-                        sort_order: None,
-                        image: None,
-                    },
-                );
-            }
-        }
+    let credits = |name: &'static str, kind: PersonKind| {
+        root.texts(name)
+            .flat_map(split_list)
+            .map(move |name| Person {
+                name,
+                kind: kind.clone(),
+                role: None,
+                sort_order: None,
+                image: None,
+            })
     };
-    credit("director", PersonKind::Director, &mut common.people);
-    credit("credits", PersonKind::Writer, &mut common.people);
-    credit("writer", PersonKind::Writer, &mut common.people);
-    for actor in root.children_named("actor").filter_map(read_actor) {
-        push_person(&mut common.people, actor);
-    }
+    let people = credits("director", PersonKind::Director)
+        .chain(credits("credits", PersonKind::Writer))
+        .chain(credits("writer", PersonKind::Writer))
+        .chain(root.children_named("actor").filter_map(read_actor));
+    extend_unique(&mut common.people, people);
 }
 
 // ---------------------------------------------------------------- ratings
@@ -428,4 +423,21 @@ pub(super) fn read_common(root: &Node, ctx: Ctx) -> NfoCommon {
     read_people(root, &mut common);
     read_images(root, &mut common);
     common
+}
+
+#[cfg(test)]
+mod tests {
+    use super::extend_unique;
+
+    #[test]
+    fn extend_unique_keeps_the_first_of_each_in_order() {
+        let mut list = vec!["b".to_owned(), "a".to_owned()];
+        extend_unique(&mut list, ["a", "c", "b", "c", "d", "a"].map(str::to_owned));
+        assert_eq!(list, ["b", "a", "c", "d"]);
+
+        // Large inputs stay linear: 20 000 items of which half are repeats.
+        let mut big = Vec::new();
+        extend_unique(&mut big, (0..20_000).map(|i| i % 10_000));
+        assert_eq!(big, (0..10_000).collect::<Vec<_>>());
+    }
 }

@@ -5,10 +5,9 @@ import { icons } from './icons';
 import { qs, qsa, type Actions } from './lib/dom';
 import { navigation, footer, home, compare, pages, themes, type Page } from './sections';
 import { cinemaActions } from './views/cinema';
-import { quickstart, switchOS } from './views/install';
+import { switchOS } from './views/install';
 import { musicActions, namePlaylist } from './views/music';
 import { renderStage, switchStage } from './views/stage';
-import { docs, switchTsMode } from './views/tailscale';
 import { switchHardware } from './views/transcode';
 
 const system = matchMedia('(prefers-color-scheme: dark)');
@@ -57,13 +56,36 @@ async function copy(el: HTMLElement): Promise<void> {
 }
 
 let raceObserver: IntersectionObserver | null = null;
-let raceRafIds: number[] = [];
+const raceRafIds = new Set<number>();
+const raceTimeoutIds = new Set<number>();
+
+function scheduleRaceFrame(cb: FrameRequestCallback): number {
+  let id = 0;
+  id = requestAnimationFrame((now) => {
+    raceRafIds.delete(id);
+    cb(now);
+  });
+  raceRafIds.add(id);
+  return id;
+}
+
+function scheduleRaceTimeout(cb: () => void, ms: number): number {
+  let id = 0;
+  id = window.setTimeout(() => {
+    raceTimeoutIds.delete(id);
+    cb();
+  }, ms);
+  raceTimeoutIds.add(id);
+  return id;
+}
 
 function clearRaceAnimations(): void {
   raceObserver?.disconnect();
   raceObserver = null;
+  raceTimeoutIds.forEach((id) => window.clearTimeout(id));
+  raceTimeoutIds.clear();
   raceRafIds.forEach((id) => cancelAnimationFrame(id));
-  raceRafIds = [];
+  raceRafIds.clear();
 }
 
 function animateCardRace(card: HTMLElement): void {
@@ -78,7 +100,7 @@ function animateCardRace(card: HTMLElement): void {
     card.classList.add('racing', 'finished');
     return;
   }
-  requestAnimationFrame(() => {
+  scheduleRaceFrame(() => {
     card.classList.add('racing');
   });
   stat.counter.forEach((cfg, laneIdx) => {
@@ -96,13 +118,13 @@ function animateCardRace(card: HTMLElement): void {
         : Math.round(val).toLocaleString('en-US');
       out.textContent = `${cfg.prefix ?? ''}${formatted}${cfg.suffix}`;
       if (t < 1) {
-        raceRafIds.push(requestAnimationFrame(step));
+        scheduleRaceFrame(step);
       } else {
         out.textContent = stat.values[laneIdx];
         if (laneIdx === 0) card.classList.add('finished');
       }
     };
-    raceRafIds.push(requestAnimationFrame(step));
+    scheduleRaceFrame(step);
   });
 }
 
@@ -132,12 +154,16 @@ const actions: Actions = {
   copy,
   stage: switchStage,
   os: switchOS,
-  tsmode: switchTsMode,
   hardware: switchHardware,
+  'back-to-top': () => {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+    qs<HTMLElement>('main')?.focus({ preventScroll: true });
+  },
   'replay-race': () => {
     clearRaceAnimations();
     qsa<HTMLElement>('[data-race-card]').forEach((card, i) => {
-      window.setTimeout(() => animateCardRace(card), i * 110);
+      scheduleRaceTimeout(() => animateCardRace(card), i * 110);
     });
   },
   ...cinemaActions,
@@ -155,8 +181,6 @@ const actions: Actions = {
 
 const routes: Record<Page, () => string> = {
   '/': home,
-  '/quickstart': quickstart,
-  '/docs': docs,
   '/showcase': renderStage,
   '/compare': compare,
 };
@@ -169,6 +193,31 @@ function syncNavGlide(animate: boolean): void {
   navPrevRect = syncGlide(nav, 'a[aria-current="page"]', navPrevRect, animate);
 }
 
+let headerObserver: IntersectionObserver | null = null;
+
+function initBackToTop(): void {
+  headerObserver?.disconnect();
+  const header = qs<HTMLElement>('header.nav');
+  const btn = qs<HTMLButtonElement>('.back-to-top');
+  if (!header || !btn) return;
+  const setVisible = (visible: boolean) => {
+    btn.classList.toggle('is-visible', visible);
+    btn.tabIndex = visible ? 0 : -1;
+    btn.setAttribute('aria-hidden', String(!visible));
+  };
+  if ('IntersectionObserver' in window) {
+    headerObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        setVisible(!entry.isIntersecting && window.scrollY > 0);
+      },
+      { threshold: 0 },
+    );
+    headerObserver.observe(header);
+  }
+  setVisible(false);
+}
+
 function mount(navigate = false): void {
   const path = location.pathname.replace(/\/+$/, '') || '/';
   const page = Object.hasOwn(pages, path) ? (path as Page) : '/';
@@ -179,6 +228,7 @@ function mount(navigate = false): void {
   if (!existingMain) {
     app.innerHTML = `${navigation(page, theme)}<main tabindex="-1">${routes[page]()}</main>${footer}`;
     syncNavGlide(false);
+    initBackToTop();
   } else {
     qsa<HTMLAnchorElement>('header.nav nav a', app).forEach((link) => {
       if (link.getAttribute('href') === page) {
@@ -197,6 +247,13 @@ function mount(navigate = false): void {
     clearRaceAnimations();
   }
   if (navigate) {
+    if (location.hash) {
+      const target = document.getElementById(location.hash.slice(1));
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth' });
+        return;
+      }
+    }
     qs('main')!.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }

@@ -183,8 +183,8 @@ fn run_job(app: &AppState, job: Job) -> anyhow::Result<()> {
             Err(err) => app.scan.fail(format!("{name}: {err:#}")),
         }
     }
-    let conn = app.db.conn()?;
-    app.artwork.collect_garbage(&conn)?;
+    let mut conn = app.db.conn()?;
+    app.artwork.collect_garbage(&mut conn)?;
     conn.execute_batch("PRAGMA optimize;")?;
     Ok(())
 }

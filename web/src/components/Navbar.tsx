@@ -1,4 +1,6 @@
+import { useId } from "react";
 import { Clapperboard, House, LogOut, Monitor, Moon, Music, Search, Settings, ShieldCheck, Sun, Tv, type LucideIcon } from "lucide-react";
+import { BODY, BUBBLES, FIN, SHADE, STREAKS } from "../lib/shark";
 import { formatCount, initials } from "../lib/format";
 import { IS_MAC, useScrolled } from "../lib/hooks";
 import { Link, navigate, routes, useRoute } from "../lib/router";
@@ -16,9 +18,40 @@ const LINKS: { to: string; label: string; icon: LucideIcon; match: (path: string
 
 /** `compact` drops the wordmark on phones so the primary links always fit. */
 export function BopfinLogo({ className, compact = false }: { className?: string; compact?: boolean }) {
+  const uid = useId().replace(/:/g, "");
+  const grad = `shark-grad-${uid}`;
+  const shade = `shark-shade-${uid}`;
   return (
     <span className={cx("brand", className)}>
-      <img src="/bopfin-logo.png" alt="" className="size-[1.25em]" />
+      <svg className="shark-mark size-[1.3em]" viewBox="0 0 512 512" fill="none" aria-hidden focusable="false">
+        <defs>
+          <linearGradient id={grad} gradientUnits="userSpaceOnUse" x1="37" y1="301" x2="400" y2="61">
+            <stop offset="0" stopColor="#5b4df0" />
+            <stop offset=".5" stopColor="#38a9e8" />
+            <stop offset="1" stopColor="#34d399" />
+          </linearGradient>
+          <linearGradient id={shade} gradientUnits="userSpaceOnUse" x1="120" y1="360" x2="300" y2="100">
+            <stop offset="0" stopColor="#4435c3" stopOpacity=".17" />
+            <stop offset=".28" stopColor="#4435c3" stopOpacity=".32" />
+            <stop offset=".52" stopColor="#4435c3" stopOpacity=".32" />
+            <stop offset=".78" stopColor="#4435c3" stopOpacity=".15" />
+            <stop offset="1" stopColor="#4435c3" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <g className="shark-water">
+          {STREAKS.map(([key, d]) => (
+            <path key={key} className={`shark-streak shark-streak-${key}`} pathLength={100} d={d} />
+          ))}
+          {BUBBLES.map(([key, cxPos, cyPos, r]) => (
+            <circle key={key} className={`shark-bubble shark-bubble-${key}`} cx={cxPos} cy={cyPos} r={r} />
+          ))}
+        </g>
+        <g className="shark-swim">
+          <path className="shark-body" fill={`url(#${grad})`} d={BODY} />
+          <path className="shark-fin" fill={`url(#${grad})`} d={FIN} />
+          <path className="shark-shade" fill={`url(#${shade})`} d={SHADE} />
+        </g>
+      </svg>
       <span className={compact ? "hidden sm:inline" : undefined}>bopfin</span>
     </span>
   );

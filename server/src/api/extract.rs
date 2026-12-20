@@ -26,15 +26,29 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Body<T> {
     }
 }
 
+/// The request body as it is, within the route's `DefaultBodyLimit`.
+pub struct RawBody(pub Bytes);
+
+impl<S: Send + Sync> FromRequest<S> for RawBody {
+    type Rejection = ApiError;
+    async fn from_request(request: Request, state: &S) -> Result<Self, ApiError> {
+        match Bytes::from_request(request, state).await {
+            Ok(bytes) => Ok(Self(bytes)),
+            Err(err) if err.status() == StatusCode::PAYLOAD_TOO_LARGE => {
+                Err(ApiError::new(err.status(), "payload_too_large", err.body_text()))
+            }
+            Err(err) => Err(ApiError::new(err.status(), "bad_request", err.body_text())),
+        }
+    }
+}
+
 /// JSON body that may be left out entirely.
 pub struct OptionalBody<T>(pub T);
 
 impl<S: Send + Sync, T: DeserializeOwned + Default> FromRequest<S> for OptionalBody<T> {
     type Rejection = ApiError;
     async fn from_request(request: Request, state: &S) -> Result<Self, ApiError> {
-        let bytes = Bytes::from_request(request, state)
-            .await
-            .map_err(|err| ApiError::new(err.status(), "bad_request", err.body_text()))?;
+        let RawBody(bytes) = RawBody::from_request(request, state).await?;
         if bytes.trim_ascii().is_empty() {
             return Ok(Self(T::default()));
         }

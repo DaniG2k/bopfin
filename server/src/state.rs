@@ -10,6 +10,7 @@ use std::{
 
 use anyhow::Context;
 use parking_lot::RwLock;
+use sable_core_ext::network::SubnetMatcher;
 use tokio::sync::Semaphore;
 
 use crate::{
@@ -72,6 +73,11 @@ pub struct Config {
     pub tmdb_api_url: String,
     #[arg(long, global = true, env = var!("TMDB_IMAGE_URL"), default_value = "https://image.tmdb.org/t/p", hide = true)]
     pub tmdb_image_url: String,
+    /// Reverse proxies whose X-Forwarded-For header is believed, as comma-separated addresses
+    /// and CIDR networks, such as 127.0.0.0/8,::1,172.16.0.0/12. Empty to trust none.
+    #[arg(long, global = true, env = var!("TRUSTED_PROXIES"), default_value = "127.0.0.0/8,::1",
+        value_parser = crate::auth::parse_trusted_proxies)]
+    pub trusted_proxies: SubnetMatcher,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, clap::Subcommand)]
@@ -133,7 +139,7 @@ pub struct Inner {
     pub transcoder: Transcoder,
     pub login_limiter: LoginLimiter,
     /// Argon2 is memory-hard on purpose; this bounds how much of it runs at once.
-    pub password_slots: Semaphore,
+    pub password_slots: Arc<Semaphore>,
     pub audio_slots: Arc<Semaphore>,
     pub subtitle_slots: Semaphore,
     detected_accel: OnceLock<HwAccel>,
@@ -163,7 +169,7 @@ impl AppState {
             shuffle: ShuffleStore::default(),
             transcoder: Transcoder::new(data.join("transcodes"), Duration::from_secs(config.transcode_idle_secs))?,
             login_limiter: LoginLimiter::default(),
-            password_slots: Semaphore::new(cores.clamp(1, 4)),
+            password_slots: Arc::new(Semaphore::new(cores.clamp(1, 4))),
             audio_slots: Arc::new(Semaphore::new((cores * 2).max(8))),
             subtitle_slots: Semaphore::new(2),
             detected_accel: OnceLock::new(),
@@ -223,6 +229,20 @@ mod tests {
         ] {
             assert_eq!(parse(args).address(), address);
         }
+    }
+
+    #[test]
+    fn trusted_proxies_default_to_this_machine() {
+        let loopback = |config: &Config| {
+            ["127.0.0.1", "127.9.9.9", "::1"].iter().all(|ip| config.trusted_proxies.matches(ip.parse().unwrap()))
+        };
+        let config = parse(&[]);
+        assert!(loopback(&config));
+        assert!(!config.trusted_proxies.matches("172.17.0.1".parse().unwrap()));
+        let config = parse(&["--trusted-proxies", "127.0.0.0/8,::1,172.16.0.0/12"]);
+        assert!(loopback(&config) && config.trusted_proxies.matches("172.17.0.1".parse().unwrap()));
+        assert!(!parse(&["--trusted-proxies", ""]).trusted_proxies.matches("127.0.0.1".parse().unwrap()));
+        assert!(Config::try_parse_from(["bopfin", "--trusted-proxies", "10.0.0.0/99"]).is_err());
     }
 
     #[test]

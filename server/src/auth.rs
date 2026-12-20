@@ -13,12 +13,13 @@ use argon2::{
 };
 use axum::{
     extract::{ConnectInfo, FromRequestParts, Request, State},
-    http::{HeaderMap, HeaderValue, header, request::Parts},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts},
     middleware::Next,
     response::Response,
 };
 use parking_lot::Mutex;
 use rusqlite::{Connection, OptionalExtension};
+use sable_core_ext::network::SubnetMatcher;
 use sha2::{Digest, Sha256};
 
 use crate::{
@@ -49,8 +50,11 @@ pub fn validate_credentials(username: &str, password: &str) -> ApiResult<String>
 
 /// Argon2id with a random salt, as a PHC string.
 pub async fn hash_password(app: &AppState, password: String) -> ApiResult<String> {
-    let _slot = app.password_slots.acquire().await?;
+    let slot = app.password_slots.clone().acquire_owned().await?;
+    // The slot moves along: a request that is cancelled meanwhile must not free it while
+    // the hash is still being computed.
     tokio::task::spawn_blocking(move || {
+        let _slot = slot;
         Argon2::default()
             .hash_password(password.as_bytes())
             .map(|hash| hash.to_string())
@@ -67,8 +71,9 @@ pub async fn verify_password(app: &AppState, password: String, hash: Option<Stri
     if password.len() > *PASSWORD_LENGTH.end() {
         return Ok(false);
     }
-    let _slot = app.password_slots.acquire().await?;
+    let slot = app.password_slots.clone().acquire_owned().await?;
     Ok(tokio::task::spawn_blocking(move || {
+        let _slot = slot;
         let known = hash.is_some();
         let hash = hash.unwrap_or_else(|| DUMMY.to_owned());
         let matches = PasswordHash::new(&hash)
@@ -148,15 +153,18 @@ fn cookies<'a>(headers: &'a HeaderMap, name: &str) -> impl Iterator<Item = &'a s
 /// Tokens the request carries, best first. A bearer token is the only one that counts if
 /// there is one; a stale cookie must not hide a valid one with the other name.
 pub fn tokens_from_headers(headers: &HeaderMap) -> Vec<String> {
-    let bearer = headers.get(header::AUTHORIZATION).and_then(|value| {
-        let (scheme, token) = value.to_str().ok()?.split_once(' ')?;
-        scheme.eq_ignore_ascii_case("bearer").then(|| token.trim())
-    });
-    let tokens = match bearer {
+    let tokens = match bearer_token(headers) {
         Some(token) => vec![token],
         None => [COOKIE, LEGACY_COOKIE].iter().filter_map(|name| cookies(headers, name).next()).collect(),
     };
     tokens.into_iter().filter(|token| !token.is_empty()).map(str::to_owned).collect()
+}
+
+fn bearer_token(headers: &HeaderMap) -> Option<&str> {
+    headers.get(header::AUTHORIZATION).and_then(|value| {
+        let (scheme, token) = value.to_str().ok()?.split_once(' ')?;
+        scheme.eq_ignore_ascii_case("bearer").then(|| token.trim())
+    })
 }
 
 // --- Request guards -----------------------------------------------------------------
@@ -176,6 +184,13 @@ pub struct Admin(pub User);
 
 pub async fn require_auth(State(app): State<AppState>, mut request: Request, next: Next) -> Result<Response, ApiError> {
     let tokens = tokens_from_headers(request.headers());
+    if !tokens.is_empty() && bearer_token(request.headers()).is_none() && is_cross_site_change(&request) {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "csrf_rejected",
+            "This request came from another website and was refused",
+        ));
+    }
     let user = if tokens.is_empty() {
         None
     } else {
@@ -185,6 +200,27 @@ pub async fn require_auth(State(app): State<AppState>, mut request: Request, nex
     let user = user.ok_or_else(|| ApiError::unauthorized("Please sign in"))?;
     request.extensions_mut().insert(AuthUser(user));
     Ok(next.run(request).await)
+}
+
+/// Browsers attach the session cookie to requests that other websites make them send.
+/// Changes are only accepted if the browser says that they come from this very site, or,
+/// for browsers that do not send `Sec-Fetch-Site`, if their `Origin` is this server. A
+/// bearer token is never attached by the browser on its own, so it needs no such check.
+fn is_cross_site_change(request: &Request) -> bool {
+    if !matches!(*request.method(), Method::POST | Method::PUT | Method::PATCH | Method::DELETE) {
+        return false;
+    }
+    let headers = request.headers();
+    if let Some(site) = headers.get("sec-fetch-site") {
+        // `none` is the user's own doing, such as a bookmark.
+        return !matches!(site.as_bytes(), b"same-origin" | b"none");
+    }
+    let Some(origin) = headers.get(header::ORIGIN) else { return false };
+    let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
+    let host = host.or_else(|| request.uri().authority().map(|a| a.as_str()));
+    // `scheme://host[:port]`; anything else, such as `null`, is no match.
+    let origin = origin.to_str().ok().and_then(|o| o.split_once("://")).map(|(_, authority)| authority);
+    !matches!((origin, host), (Some(origin), Some(host)) if origin.eq_ignore_ascii_case(host))
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for AuthUser {
@@ -298,22 +334,46 @@ fn network(ip: IpAddr) -> IpAddr {
 }
 
 /// Address of the client. `X-Forwarded-For` can be set to anything by anyone, so it only
-/// counts when the connection comes from a proxy on this very machine, and then only the
-/// entry that proxy appended.
+/// counts when the connection comes from one of the trusted proxies (`--trusted-proxies`),
+/// and then only the entries those proxies appended.
 pub struct ClientIp(pub IpAddr);
 
-impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
+impl FromRequestParts<AppState> for ClientIp {
     type Rejection = std::convert::Infallible;
-    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(parts: &mut Parts, app: &AppState) -> Result<Self, Self::Rejection> {
         let peer = parts
             .extensions
             .get::<ConnectInfo<SocketAddr>>()
             .map_or(IpAddr::from([0, 0, 0, 0]), |info| info.0.ip().to_canonical());
-        let forwarded = || {
-            let value = parts.headers.get_all("x-forwarded-for").iter().next_back()?;
-            value.to_str().ok()?.rsplit(',').next()?.trim().parse().ok()
-        };
-        Ok(Self(if peer.is_loopback() { forwarded().unwrap_or(peer) } else { peer }))
+        Ok(Self(client_ip(peer, &parts.headers, &app.config.trusted_proxies)))
+    }
+}
+
+/// Each proxy appends the address it got the request from to `X-Forwarded-For`. Read from
+/// the end, the client is the first address that is not a trusted proxy itself; anything
+/// before it may have been made up by that client.
+fn client_ip(peer: IpAddr, headers: &HeaderMap, trusted: &SubnetMatcher) -> IpAddr {
+    if !trusted.matches(peer) {
+        return peer;
+    }
+    let hops = headers.get_all("x-forwarded-for").iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(','));
+    let mut client = peer;
+    for hop in hops.rev() {
+        let Ok(ip) = hop.trim().parse::<IpAddr>() else { break };
+        client = ip.to_canonical();
+        if !trusted.matches(client) {
+            break;
+        }
+    }
+    client
+}
+
+/// Parses `--trusted-proxies`: comma-separated addresses and CIDR networks.
+pub fn parse_trusted_proxies(spec: &str) -> Result<SubnetMatcher, String> {
+    let (matcher, warnings) = SubnetMatcher::parse_delimited(spec);
+    match warnings.first() {
+        Some(warning) => Err(format!("{}: {}", warning.entry, warning.error)),
+        None => Ok(matcher),
     }
 }
 
@@ -332,7 +392,8 @@ pub async fn security_headers(request: Request, next: Next) -> Response {
         (header::REFERRER_POLICY, "same-origin"),
         (header::CONTENT_SECURITY_POLICY, CSP),
     ] {
-        headers.insert(name, HeaderValue::from_static(value));
+        // A handler may know better, such as for images that must never run as a document.
+        headers.entry(name).or_insert(HeaderValue::from_static(value));
     }
     response
 }
@@ -435,6 +496,58 @@ mod tests {
         let dummy = PasswordHash::new(DUMMY).unwrap();
         let real = Argon2::default().hash_password(b"password").unwrap();
         assert_eq!((&dummy.algorithm, &dummy.params), (&real.algorithm, &real.params));
+    }
+
+    #[test]
+    fn forwarded_for_counts_only_behind_trusted_proxies() {
+        let trusted = parse_trusted_proxies("127.0.0.0/8,::1,172.16.0.0/12").unwrap();
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        let forwarded = |values: &[&str]| -> HeaderMap {
+            values
+                .iter()
+                .map(|v| (header::HeaderName::from_static("x-forwarded-for"), HeaderValue::from_str(v).unwrap()))
+                .collect()
+        };
+        let spoofed = forwarded(&["6.6.6.6"]);
+        // Somebody connecting directly cannot claim to be somebody else.
+        assert_eq!(client_ip(ip("203.0.113.9"), &spoofed, &trusted), ip("203.0.113.9"));
+        assert_eq!(client_ip(ip("127.0.0.1"), &spoofed, &trusted), ip("6.6.6.6"));
+        assert_eq!(client_ip(ip("::1"), &HeaderMap::new(), &trusted), ip("::1"));
+        // A chain of trusted proxies is followed back to the first address that is not one.
+        let chain = forwarded(&["6.6.6.6, 198.51.100.7", "172.17.0.1"]);
+        assert_eq!(client_ip(ip("172.18.0.2"), &chain, &trusted), ip("198.51.100.7"));
+        assert_eq!(client_ip(ip("127.0.0.1"), &forwarded(&["garbage"]), &trusted), ip("127.0.0.1"));
+        // Nobody is trusted when the list is empty.
+        let none = parse_trusted_proxies("").unwrap();
+        assert_eq!(client_ip(ip("127.0.0.1"), &spoofed, &none), ip("127.0.0.1"));
+        assert!(parse_trusted_proxies("127.0.0.0/8,nonsense").is_err());
+    }
+
+    #[test]
+    fn cross_site_changes_are_recognised() {
+        let request = |method: Method, headers: &[(&str, &str)]| {
+            let mut builder = axum::http::Request::builder().method(method).uri("/api/v1/settings");
+            for (name, value) in headers {
+                builder = builder.header(*name, *value);
+            }
+            builder.body(axum::body::Body::empty()).unwrap()
+        };
+        let site = |value| [("host", "media.example:8096"), ("sec-fetch-site", value)];
+        for value in ["cross-site", "same-site", "bogus"] {
+            assert!(is_cross_site_change(&request(Method::POST, &site(value))), "{value}");
+            assert!(!is_cross_site_change(&request(Method::GET, &site(value))), "{value}");
+        }
+        for value in ["same-origin", "none"] {
+            assert!(!is_cross_site_change(&request(Method::DELETE, &site(value))), "{value}");
+        }
+        let origin = |value| [("host", "media.example:8096"), ("origin", value)];
+        assert!(!is_cross_site_change(&request(Method::PATCH, &origin("http://media.example:8096"))));
+        assert!(!is_cross_site_change(&request(Method::PATCH, &origin("https://MEDIA.example:8096"))));
+        for value in ["https://evil.example", "http://media.example", "null"] {
+            assert!(is_cross_site_change(&request(Method::PUT, &origin(value))), "{value}");
+        }
+        // Clients other than browsers send neither.
+        assert!(!is_cross_site_change(&request(Method::POST, &[("host", "media.example:8096")])));
     }
 
     #[test]

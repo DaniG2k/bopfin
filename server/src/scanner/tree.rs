@@ -2,7 +2,7 @@
 
 use std::{
     collections::{BTreeMap, HashMap},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     time::UNIX_EPOCH,
 };
 
@@ -92,7 +92,9 @@ impl Tree {
                 Err(err) => {
                     tracing::warn!("cannot read part of the library: {err}");
                     let rel = err.path().and_then(|p| p.strip_prefix(&root).ok());
-                    tree.unreadable.push(rel.map_or_else(String::new, |p| p.to_string_lossy().into_owned()));
+                    // Names that are not UTF-8 cannot belong to any item anyway.
+                    let rel = rel.map(|p| slash_path(p).unwrap_or_else(|| p.to_string_lossy().into_owned()));
+                    tree.unreadable.push(rel.unwrap_or_default());
                 }
             }
         }
@@ -100,10 +102,11 @@ impl Tree {
     }
 
     fn add(&mut self, entry: &DirEntry) {
-        let Some(rel) = entry.relative_path().to_str() else {
+        let Some(rel) = slash_path(entry.relative_path()) else {
             tracing::warn!("skipping a file whose name is not valid UTF-8: {}", entry.path().display());
             return;
         };
+        let rel = rel.as_str();
         let (dir, name) = parser::split_dir(rel);
         let ext = parser::split_ext(name).1;
         let relevant = ext == "nfo"
@@ -137,6 +140,16 @@ impl Tree {
             bad.is_empty() || rel.strip_prefix(bad.as_str()).is_some_and(|r| r.is_empty() || r.starts_with('/'))
         })
     }
+}
+
+/// A relative path with `/` between its parts, also on Windows: that is how paths are
+/// stored, and split by [`parser::split_dir`]. `None` if a name is not valid UTF-8.
+fn slash_path(path: &Path) -> Option<String> {
+    let parts = path.components().filter_map(|part| match part {
+        Component::Normal(name) => Some(name.to_str()),
+        _ => None,
+    });
+    Some(parts.collect::<Option<Vec<_>>>()?.join("/"))
 }
 
 fn should_visit(entry: &DirEntry, root: &Path) -> bool {
@@ -186,6 +199,22 @@ impl IgnoreFilter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn relative_paths_use_forward_slashes() {
+        let path: PathBuf = ["Show (2001)", "Season 01", "e01.mkv"].iter().collect();
+        assert_eq!(slash_path(&path).as_deref(), Some("Show (2001)/Season 01/e01.mkv"));
+        assert_eq!(slash_path(Path::new("")).as_deref(), Some(""));
+        assert_eq!(slash_path(Path::new("./a/b.mkv")).as_deref(), Some("a/b.mkv"));
+        #[cfg(windows)]
+        assert_eq!(slash_path(Path::new(r"Show\Season 01\e01.mkv")).as_deref(), Some("Show/Season 01/e01.mkv"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            let bad = Path::new("ok").join(std::ffi::OsStr::from_bytes(b"\xff.mkv"));
+            assert_eq!(slash_path(&bad), None);
+        }
+    }
 
     #[test]
     fn honours_markers_hidden_files_and_links() {

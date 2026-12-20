@@ -68,11 +68,27 @@ fn parse_range(value: &str, len: u64) -> Range {
 /// Streams a file, honouring `Range`, `If-Range`, `If-None-Match` and
 /// `If-Modified-Since`.
 pub async fn serve_file(path: &Path, mime: &str, cache: &'static str, headers: &HeaderMap) -> ApiResult<Response> {
-    let mut file = match File::open(path).await {
-        Ok(file) => file,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Err(ApiError::not_found("File")),
-        Err(err) => return Err(err.into()),
-    };
+    serve_open(open(path).await?, mime, cache, None, headers).await
+}
+
+/// Opens a file for [`serve_open`]; a missing one is a 404.
+pub async fn open(path: &Path) -> ApiResult<File> {
+    match File::open(path).await {
+        Ok(file) => Ok(file),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Err(ApiError::not_found("File")),
+        Err(err) => Err(err.into()),
+    }
+}
+
+/// Like [`serve_file`], for a file that is already open, wherever its cursor is. `etag`
+/// replaces the one made of size and modification time, for files named by their content.
+pub async fn serve_open(
+    mut file: File,
+    mime: &str,
+    cache: &'static str,
+    etag: Option<String>,
+    headers: &HeaderMap,
+) -> ApiResult<Response> {
     let meta = file.metadata().await?;
     if !meta.is_file() {
         return Err(ApiError::not_found("File"));
@@ -80,7 +96,7 @@ pub async fn serve_file(path: &Path, mime: &str, cache: &'static str, headers: &
     let len = meta.len();
     let modified = meta.modified().unwrap_or(UNIX_EPOCH);
     let nanos = modified.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let etag = format!("\"{len:x}-{nanos:x}\"");
+    let etag = etag.unwrap_or_else(|| format!("\"{len:x}-{nanos:x}\""));
     let last_modified = httpdate::fmt_http_date(modified.max(UNIX_EPOCH));
 
     let mut response = Response::builder()
@@ -115,9 +131,7 @@ pub async fn serve_file(path: &Path, mime: &str, cache: &'static str, headers: &
             return Ok(response);
         }
     };
-    if start > 0 {
-        file.seek(SeekFrom::Start(start)).await?;
-    }
+    file.seek(SeekFrom::Start(start)).await?;
     let body = Body::from_stream(ReaderStream::with_capacity(file.take(count), CHUNK));
     Ok(response.header(header::CONTENT_TYPE, mime).header(header::CONTENT_LENGTH, count).body(body)?)
 }

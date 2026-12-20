@@ -1,7 +1,7 @@
 # Bopfin Media Server — Shared API Contract (v1)
 
 Base path: `/api/v1`
-Auth: HttpOnly `SameSite=Lax` cookie `bopfin_session` OR `Authorization: Bearer <token>`. The former cookie name `sable_session` is still accepted, but never set.
+Auth: HttpOnly `SameSite=Lax` cookie `bopfin_session` OR `Authorization: Bearer <token>`. The former cookie name `sable_session` is still accepted, but never set. Cookie-authenticated `POST`/`PUT`/`PATCH`/`DELETE` requests must come from the same origin (checked via `Sec-Fetch-Site` or `Origin` vs `Host`), otherwise `403` (`csrf_rejected`) is returned.
 All responses are JSON (`application/json`) unless serving binary media/artwork/HLS/VTT.
 Error format: `{ "error": { "code": "string", "message": "string" } }`.
 
@@ -13,6 +13,8 @@ Error format: `{ "error": { "code": "string", "message": "string" } }`.
   "initialized": true,
   "version": "0.1.0",
   "server_name": "Bopfin",
+  "background_preset": "default",
+  "background_url": null,
   "hw_accel": "vaapi",
   "ffmpeg_available": true,
   "counts": {
@@ -26,6 +28,13 @@ Error format: `{ "error": { "code": "string", "message": "string" } }`.
   }
 }
 ```
+- `background_preset`: `"default" | "ridge" | "signal" | "dunes" | "tides" | "afterglow" | "custom"`.
+- `background_url`: `"/api/v1/system/backdrop?v=<sha256>"` when `background_preset` is `"custom"` and an image is uploaded, otherwise `null`.
+
+### `GET /api/v1/system/backdrop` (Public)
+Serves the active custom uploaded backdrop image (`image/jpeg`, `image/png`, or `image/webp`) when `background_preset` is `"custom"` (accessible before sign-in so the login page can render it).
+- Supports `?v=<sha256>`: returns `Cache-Control: public, max-age=31536000, immutable` when `v` matches the current image hash, or `Cache-Control: no-cache` otherwise, with `ETag` (`304 Not Modified` on `If-None-Match`) and `X-Content-Type-Options: nosniff`.
+- Returns `404` when no custom backdrop is uploaded or another preset is active.
 
 ### `POST /api/v1/setup` (Public only when `!initialized`, else 409)
 Request:
@@ -107,14 +116,41 @@ Response `202`: `{ "started": true }`
 
 ### `GET /api/v1/settings` | `PATCH /api/v1/settings` (Admin)
 ```ts
+type BackgroundPreset = "default" | "ridge" | "signal" | "dunes" | "tides" | "afterglow" | "custom";
+
 interface Settings {
   server_name: string;
   tmdb_api_key_set: boolean;
   transcode_hw_accel: "auto" | "vaapi" | "qsv" | "nvenc" | "videotoolbox" | "none";
   max_transcode_jobs: number;
+  background_preset: BackgroundPreset;
+  background_url: string | null;
+  has_custom_background: boolean;
+  custom_background_url: string | null;
 }
 ```
-PATCH accepts optional `{ server_name, tmdb_api_key, transcode_hw_accel, max_transcode_jobs }`.
+PATCH accepts optional `{ server_name, tmdb_api_key, transcode_hw_accel, max_transcode_jobs, background_preset }`.
+- Setting `background_preset: "custom"` requires an uploaded backdrop (`has_custom_background: true`); otherwise returns `400` (`bad_request`).
+- Selecting a bundled preset preserves the uploaded custom backdrop so admins can preview it via `custom_background_url` or switch back to `"custom"` without re-uploading.
+
+### `GET /api/v1/settings/backdrop` (Admin)
+Serves the stored custom uploaded backdrop image (`image/jpeg`, `image/png`, or `image/webp`) for admin preview even while another `background_preset` is active. Supports `?v=<sha256>` with `ETag`, `Cache-Control` (immutable when `v` matches the current hash, else `no-cache`), and `X-Content-Type-Options: nosniff`. Returns `404` when no custom backdrop is stored.
+
+### `PUT /api/v1/settings/backdrop` (Admin)
+Request: raw binary JPEG, PNG, or WebP image body, up to `8 MiB` (`8 * 1024 * 1024` bytes).
+Stores the image in the artwork store, switches `background_preset` to `"custom"`, and returns `200`:
+```json
+{
+  "background_preset": "custom",
+  "background_url": "/api/v1/system/backdrop?v=<sha256>",
+  "has_custom_background": true,
+  "custom_background_url": "/api/v1/settings/backdrop?v=<sha256>"
+}
+```
+Returns `400` (`invalid_image`) for unsupported image formats or `413` if the payload exceeds 8 MiB.
+
+### `DELETE /api/v1/settings/backdrop` (Admin) -> `204`
+Removes the stored custom backdrop reference. If `background_preset` is currently `"custom"`, resets it to `"default"`; otherwise preserves the active preset.
 
 ### `GET /api/v1/filesystem/browse?path=/` (Admin)
 Response: `{ "path": "/media", "parent": "/", "entries": [{ "name": "movies", "path": "/media/movies", "is_dir": true }] }`
@@ -337,6 +373,7 @@ Response `200`:
 ```
 - `"uniform"`: Fisher-Yates with a seed from the operating system's random number generator, over the entire matching track ID corpus (zero page-local bias, zero duplicates across the full cycle).
 - `"smart"`: Artist-spaced Fisher-Yates (distributes tracks from the same artist evenly across the full global deck so consecutive plays from the same artist are avoided while still visiting 100% of matching tracks).
+- `next_offset` gives the deck offset for the next page, and `exhausted` is `true` once the returned slice reaches the end of the shuffled deck.
 
 ### `GET /api/v1/music/shuffle/:session_id?offset=100&limit=100` (Auth)
 Response: `{ "session_id": "string", "seed": number, "mode": "string", "total_tracks": number, "offset": number, "next_offset": number, "exhausted": boolean, "tracks": Track[] }`

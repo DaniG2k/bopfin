@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { Music } from "lucide-react";
-import { api, errorMessage } from "../../api/client";
+import { api, errorMessage, isAbort } from "../../api/client";
 import type { Track, TrackQuery, TrackSort } from "../../api/types";
 import { plural } from "../../lib/format";
 import { useDebounced } from "../../lib/hooks";
@@ -78,6 +78,8 @@ export function TracksTab({ filter }: { filter: TrackFilter }) {
   const pending = useRef(new Set<number>());
   const failed = useRef(new Set<number>());
   const generation = useRef(0);
+  /** Cancels every page request of the current generation once a new query supersedes it. */
+  const requests = useRef<AbortController | null>(null);
   const totalRef = useRef<number | null>(null);
   const [total, setTotal] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -90,8 +92,9 @@ export function TracksTab({ filter }: { filter: TrackFilter }) {
       if (pages.current.has(page) || pending.current.has(page) || failed.current.has(page)) return;
       pending.current.add(page);
       const mine = generation.current;
+      requests.current ??= new AbortController();
       api
-        .tracks({ ...query, limit: PAGE, offset: page * PAGE })
+        .tracks({ ...query, limit: PAGE, offset: page * PAGE }, requests.current.signal)
         .then((response) => {
           if (mine !== generation.current) return;
           pending.current.delete(page);
@@ -101,7 +104,7 @@ export function TracksTab({ filter }: { filter: TrackFilter }) {
           rerender();
         })
         .catch((cause: unknown) => {
-          if (mine !== generation.current) return;
+          if (mine !== generation.current || isAbort(cause)) return;
           pending.current.delete(page);
           failed.current.add(page);
           setError(errorMessage(cause, "Couldn't load tracks."));
@@ -110,7 +113,8 @@ export function TracksTab({ filter }: { filter: TrackFilter }) {
     [query],
   );
 
-  // A new query (or a finished scan) invalidates every cached page.
+  // A new query (or a finished scan) invalidates every cached page, and nothing waits for the
+  // old one's answers: its requests are aborted, here and when the tab goes away.
   useEffect(() => {
     generation.current += 1;
     pages.current = new Map();
@@ -120,6 +124,10 @@ export function TracksTab({ filter }: { filter: TrackFilter }) {
     setTotal(null);
     setError(null);
     loadPage(0);
+    return () => {
+      requests.current?.abort();
+      requests.current = null;
+    };
   }, [loadPage, libraryRevision]);
 
   // The list scrolls with the window, so the virtualizer needs to know where it starts.

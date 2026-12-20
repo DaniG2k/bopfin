@@ -7,13 +7,16 @@ Cargo.lock.bak
 node_modules/
 /web/dist/
 /site/dist/
+/docs-site/dist/
 .vite/
+.wrangler/
 
 # Local runtime data
 *.db
 *.db-shm
 *.db-wal
 .sable-data/
+bopfin-data/
 /tmp/
 
 # OS & Editor

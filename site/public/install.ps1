@@ -28,5 +28,12 @@ try {
 }
 finally {
     Pop-Location
-    Remove-Item -LiteralPath $workspace -Recurse -Force
+    try {
+        if (Test-Path -LiteralPath $workspace) {
+            Remove-Item -LiteralPath $workspace -Recurse -Force
+        }
+    }
+    catch {
+        Write-Warning $_
+    }
 }

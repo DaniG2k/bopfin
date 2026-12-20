@@ -1,11 +1,24 @@
 //! Router assembly and process lifecycle.
 
-use std::{net::SocketAddr, time::Duration};
+use std::{io::ErrorKind, net::SocketAddr, pin::pin, sync::Arc, time::Duration};
 
 use anyhow::Context;
-use axum::{Router, middleware};
-use tokio::net::TcpListener;
-use tokio_util::sync::CancellationToken;
+use axum::{
+    Router,
+    extract::{ConnectInfo, Request},
+    middleware,
+};
+use hyper::body::Incoming;
+use hyper_util::{
+    rt::{TokioExecutor, TokioIo, TokioTimer},
+    server::{conn::auto, graceful::GracefulShutdown},
+    service::TowerToHyperService,
+};
+use tokio::{
+    net::{TcpListener, TcpStream},
+    sync::{OwnedSemaphorePermit, Semaphore},
+};
+use tower::ServiceExt;
 use tower_http::{
     catch_panic::CatchPanicLayer,
     trace::{DefaultMakeSpan, TraceLayer},
@@ -21,6 +34,11 @@ use crate::{
 
 /// How long open connections may linger after a shutdown was requested.
 const DRAIN: Duration = Duration::from_secs(5);
+/// Connections served at once, so that a flood of them cannot exhaust file descriptors.
+const MAX_CONNECTIONS: usize = 1024;
+/// A client that has not sent all headers of a request by then is cut off, so that slow
+/// ones cannot tie up connections (slowloris).
+pub const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub fn router(app: AppState) -> Router {
     Router::new()
@@ -61,29 +79,71 @@ pub async fn serve(
         std::thread::spawn(move || app.hw_accel());
     }
 
-    let stopping = CancellationToken::new();
-    let signal = stopping.clone();
-    let service = router(app.clone()).into_make_service_with_connect_info::<SocketAddr>();
-    let server = axum::serve(listener, service).with_graceful_shutdown(async move {
-        shutdown.await;
-        signal.cancel();
-    });
-    let drained = async {
-        stopping.cancelled().await;
-        // Players hold connections open for hours; do not wait for them.
-        tokio::time::sleep(DRAIN).await;
-    };
-    let result = tokio::select! {
-        result = server => result,
-        () = drained => Ok(()),
-    };
+    let router = router(app.clone());
+    let mut builder = auto::Builder::new(TokioExecutor::new());
+    builder.http1().timer(TokioTimer::new()).header_read_timeout(HEADER_READ_TIMEOUT);
+    builder.http2().timer(TokioTimer::new());
+    let graceful = GracefulShutdown::new();
+    let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+    let mut shutdown = pin!(shutdown);
+    loop {
+        let (stream, remote, slot) = tokio::select! {
+            () = &mut shutdown => break,
+            accepted = accept(&listener, &slots) => accepted,
+        };
+        // What `ConnectInfo<SocketAddr>` extracts, as with `into_make_service_with_connect_info`.
+        let service = router.clone().map_request(move |mut request: Request<Incoming>| {
+            request.extensions_mut().insert(ConnectInfo(remote));
+            request
+        });
+        let connection =
+            builder.serve_connection_with_upgrades(TokioIo::new(stream), TowerToHyperService::new(service));
+        let connection = graceful.watch(connection.into_owned());
+        tokio::spawn(async move {
+            if let Err(err) = connection.await {
+                tracing::trace!("connection from {remote} failed: {err}");
+            }
+            drop(slot);
+        });
+    }
+    drop(listener);
 
     tracing::info!("shutting down");
+    tokio::select! {
+        () = graceful.shutdown() => {}
+        // Players hold connections open for hours; do not wait for them.
+        () = tokio::time::sleep(DRAIN) => {}
+    }
     app.scan.cancel();
     supervisor.abort();
     app.transcoder.shutdown().await;
     tokio::task::spawn_blocking(move || app.db.optimize()).await?;
-    Ok(result?)
+    Ok(())
+}
+
+/// The next connection, once fewer than [`MAX_CONNECTIONS`] are open. Until then, new ones
+/// wait in the listen backlog.
+async fn accept(listener: &TcpListener, slots: &Arc<Semaphore>) -> (TcpStream, SocketAddr, OwnedSemaphorePermit) {
+    let slot = slots.clone().acquire_owned().await.expect("the semaphore is never closed");
+    loop {
+        match listener.accept().await {
+            Ok((stream, remote)) => {
+                let _ = stream.set_nodelay(true);
+                return (stream, remote, slot);
+            }
+            // The client gave up before it was accepted.
+            Err(err)
+                if matches!(
+                    err.kind(),
+                    ErrorKind::ConnectionAborted | ErrorKind::ConnectionRefused | ErrorKind::ConnectionReset
+                ) => {}
+            // Such as running out of file descriptors: retrying at once would spin.
+            Err(err) => {
+                tracing::error!("cannot accept connections: {err}");
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        }
+    }
 }
 
 async fn shutdown_signal() {

@@ -195,6 +195,9 @@ const ENDPOINTS: &[(&str, &str)] = &[
     ("GET", "/libraries/scan/status"),
     ("GET", "/settings"),
     ("PATCH", "/settings"),
+    ("GET", "/settings/backdrop"),
+    ("PUT", "/settings/backdrop"),
+    ("DELETE", "/settings/backdrop"),
     ("GET", "/filesystem/browse?path=/"),
     ("GET", "/cinema/home"),
     ("GET", "/movies"),
@@ -243,6 +246,9 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /libraries/scan",
     "GET /settings",
     "PATCH /settings",
+    "GET /settings/backdrop",
+    "PUT /settings/backdrop",
+    "DELETE /settings/backdrop",
     "GET /filesystem/browse?path=/",
 ];
 
@@ -268,6 +274,53 @@ async fn every_endpoint_checks_permissions() {
     }
     s.token = admin;
     s.fails(Method::GET, "/nope", None, 404, "not_found").await;
+}
+
+#[tokio::test]
+async fn cross_site_requests_cannot_use_the_session_cookie() {
+    let s = Server::new().await;
+    let cookie = format!("bopfin_session={}", s.token);
+    let with_cookie = |method: Method, path: &str, headers: &[(&str, &str)]| {
+        let request = s.http.request(method, format!("{}/api/v1{path}", s.url)).header(header::COOKIE, &cookie);
+        headers.iter().fold(request, |request, (name, value)| request.header(*name, *value))
+    };
+    let rename = json!({ "server_name": "Taken over" });
+    let host = s.url.strip_prefix("http://").unwrap();
+    let foreign: [&[(&str, &str)]; 4] = [
+        &[("sec-fetch-site", "cross-site")],
+        &[("sec-fetch-site", "same-site")],
+        // A browser that sends `Origin`, but not `Sec-Fetch-Site`.
+        &[("origin", "https://evil.example")],
+        &[("origin", "null")],
+    ];
+    for headers in foreign {
+        let response = with_cookie(Method::PATCH, "/settings", headers).json(&rename).send().await.unwrap();
+        assert_eq!(response.status(), 403, "{headers:?}");
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(body["error"]["code"], "csrf_rejected", "{headers:?}");
+        let logout = with_cookie(Method::POST, "/auth/logout", headers).send().await.unwrap();
+        assert_eq!(logout.status(), 403, "{headers:?}");
+        let upload = with_cookie(Method::PUT, "/settings/backdrop", headers).body(common::PNG.to_vec());
+        assert_eq!(upload.send().await.unwrap().status(), 403, "{headers:?}");
+        // Reading is harmless: what another site makes the browser load, it cannot read.
+        let read = with_cookie(Method::GET, "/settings", headers).send().await.unwrap();
+        assert_eq!(read.status(), 200, "{headers:?}");
+    }
+    assert_eq!(s.get("/settings").await["server_name"], "Test");
+    assert_eq!(s.get("/settings").await["has_custom_background"], false);
+
+    // The web interface itself, and clients other than browsers.
+    let origin = format!("http://{host}");
+    let own: [&[(&str, &str)]; 4] =
+        [&[("sec-fetch-site", "same-origin")], &[("sec-fetch-site", "none")], &[("origin", &origin)], &[]];
+    for headers in own {
+        let response = with_cookie(Method::PATCH, "/settings", headers).json(&rename).send().await.unwrap();
+        assert_eq!(response.status(), 200, "{headers:?}");
+    }
+    // A bearer token is never attached by the browser on its own.
+    let bearer = s.request(Method::PATCH, "/settings").header("sec-fetch-site", "cross-site");
+    assert_eq!(bearer.json(&json!({ "server_name": "Den" })).send().await.unwrap().status(), 200);
+    assert_eq!(s.get("/settings").await["server_name"], "Den");
 }
 
 #[tokio::test]
@@ -297,11 +350,15 @@ async fn settings_are_validated_and_persisted() {
     let settings = s.get("/settings").await;
     assert_eq!(
         settings,
-        json!({ "server_name": "Test", "tmdb_api_key_set": false, "transcode_hw_accel": "auto", "max_transcode_jobs": 3 })
+        json!({ "server_name": "Test", "tmdb_api_key_set": false, "transcode_hw_accel": "auto", "max_transcode_jobs": 3,
+                "background_preset": "default", "background_url": null,
+                "has_custom_background": false, "custom_background_url": null })
     );
     let patch = json!({ "server_name": "Den", "tmdb_api_key": "secret", "transcode_hw_accel": "vaapi", "max_transcode_jobs": 5 });
     let (status, body) = s.call(Method::PATCH, "/settings", Some(patch)).await;
-    let want = json!({ "server_name": "Den", "tmdb_api_key_set": true, "transcode_hw_accel": "vaapi", "max_transcode_jobs": 5 });
+    let want = json!({ "server_name": "Den", "tmdb_api_key_set": true, "transcode_hw_accel": "vaapi", "max_transcode_jobs": 5,
+                       "background_preset": "default", "background_url": null,
+                       "has_custom_background": false, "custom_background_url": null });
     assert_eq!((status.as_u16(), &body), (200, &want));
     assert_eq!(s.get("/settings").await, want);
     for bad in

@@ -1,6 +1,6 @@
 //! Movie, series, season and episode documents.
 
-use super::common::{Ctx, parse_u32, push_unique, read_common};
+use super::common::{Ctx, extend_unique, parse_u32, read_common};
 use crate::ids::ProviderKind;
 use crate::model::{EpisodeNfo, MovieNfo, NamedSeason, SeasonNfo, SeriesNfo, SeriesStatus};
 use crate::xml::Node;
@@ -144,23 +144,11 @@ pub(super) fn merge_episodes(mut episodes: Vec<EpisodeNfo>) -> EpisodeNfo {
         fill!(common.date_added);
         fill!(common.tagline);
 
-        for genre in ep.common.genres {
-            push_unique(&mut merged.common.genres, genre);
-        }
-        for tag in ep.common.tags {
-            push_unique(&mut merged.common.tags, tag);
-        }
-        for studio in ep.common.studios {
-            push_unique(&mut merged.common.studios, studio);
-        }
-        for country in ep.common.countries {
-            push_unique(&mut merged.common.countries, country);
-        }
-        for person in ep.common.people {
-            if !merged.common.people.contains(&person) {
-                merged.common.people.push(person);
-            }
-        }
+        extend_unique(&mut merged.common.genres, ep.common.genres);
+        extend_unique(&mut merged.common.tags, ep.common.tags);
+        extend_unique(&mut merged.common.studios, ep.common.studios);
+        extend_unique(&mut merged.common.countries, ep.common.countries);
+        extend_unique(&mut merged.common.people, ep.common.people);
         for image in ep.common.remote_images {
             if !merged
                 .common

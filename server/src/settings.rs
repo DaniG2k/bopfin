@@ -31,12 +31,52 @@ impl HwAccelSetting {
     }
 }
 
+/// The image behind the web interface: one of the bundled backdrops, or one an
+/// administrator uploaded.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BackgroundPreset {
+    #[default]
+    Default,
+    Ridge,
+    Signal,
+    Dunes,
+    Tides,
+    Afterglow,
+    Custom,
+}
+
+impl BackgroundPreset {
+    const ALL: [Self; 7] =
+        [Self::Default, Self::Ridge, Self::Signal, Self::Dunes, Self::Tides, Self::Afterglow, Self::Custom];
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Ridge => "ridge",
+            Self::Signal => "signal",
+            Self::Dunes => "dunes",
+            Self::Tides => "tides",
+            Self::Afterglow => "afterglow",
+            Self::Custom => "custom",
+        }
+    }
+
+    fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|preset| preset.as_str() == s)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Settings {
     pub server_name: String,
     pub tmdb_api_key: Option<String>,
     pub transcode_hw_accel: HwAccelSetting,
     pub max_transcode_jobs: u32,
+    pub background_preset: BackgroundPreset,
+    /// The uploaded backdrop in the artwork store. Kept while another preset is chosen,
+    /// so that switching back to `custom` needs no new upload.
+    pub background_hash: Option<String>,
 }
 
 /// What `GET /settings` exposes: the API key itself never leaves the server.
@@ -46,6 +86,13 @@ pub struct PublicSettings {
     pub tmdb_api_key_set: bool,
     pub transcode_hw_accel: HwAccelSetting,
     pub max_transcode_jobs: u32,
+    pub background_preset: BackgroundPreset,
+    pub background_url: Option<String>,
+    /// Whether an uploaded backdrop is kept, chosen or not.
+    pub has_custom_background: bool,
+    /// Where administrators can see the uploaded backdrop, even while another preset is
+    /// chosen and it is not public.
+    pub custom_background_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -55,6 +102,8 @@ pub struct SettingsPatch {
     pub tmdb_api_key: Option<String>,
     pub transcode_hw_accel: Option<HwAccelSetting>,
     pub max_transcode_jobs: Option<u32>,
+    /// `custom` is only accepted once an image was uploaded.
+    pub background_preset: Option<BackgroundPreset>,
 }
 
 impl Default for Settings {
@@ -64,6 +113,8 @@ impl Default for Settings {
             tmdb_api_key: None,
             transcode_hw_accel: HwAccelSetting::Auto,
             max_transcode_jobs: 3,
+            background_preset: BackgroundPreset::Default,
+            background_hash: None,
         }
     }
 }
@@ -83,6 +134,10 @@ impl Settings {
             max_transcode_jobs: get("max_transcode_jobs")?
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(default.max_transcode_jobs),
+            background_preset: get("background_preset")?
+                .and_then(|v| BackgroundPreset::parse(&v))
+                .unwrap_or(default.background_preset),
+            background_hash: get("background_hash")?.filter(|h| !h.is_empty()),
         })
     }
 
@@ -95,6 +150,8 @@ impl Settings {
         stmt.execute(["tmdb_api_key", self.tmdb_api_key.as_deref().unwrap_or("")])?;
         stmt.execute(["transcode_hw_accel", self.transcode_hw_accel.as_str()])?;
         stmt.execute(["max_transcode_jobs", &self.max_transcode_jobs.to_string()])?;
+        stmt.execute(["background_preset", self.background_preset.as_str()])?;
+        stmt.execute(["background_hash", self.background_hash.as_deref().unwrap_or("")])?;
         Ok(())
     }
 
@@ -129,7 +186,36 @@ impl Settings {
             }
             self.max_transcode_jobs = jobs;
         }
+        if let Some(preset) = patch.background_preset {
+            if preset == BackgroundPreset::Custom && self.background_hash.is_none() {
+                return Err(ApiError::bad_request("Upload a backdrop image before choosing the custom background"));
+            }
+            self.background_preset = preset;
+        }
         Ok(())
+    }
+
+    /// Where the uploaded backdrop is served while it is the chosen background. The hash
+    /// in the URL lets browsers cache it forever.
+    pub fn background_url(&self) -> Option<String> {
+        match (&self.background_preset, &self.background_hash) {
+            (BackgroundPreset::Custom, Some(h)) => Some(format!("/api/v1/system/backdrop?v={h}")),
+            _ => None,
+        }
+    }
+
+    /// Where administrators see the uploaded backdrop, whichever background is chosen.
+    pub fn custom_background_url(&self) -> Option<String> {
+        self.background_hash.as_ref().map(|h| format!("/api/v1/settings/backdrop?v={h}"))
+    }
+
+    /// Forgets the uploaded backdrop. A preset that is chosen stays chosen; only the
+    /// uploaded image itself falls back to the default.
+    pub fn remove_backdrop(&mut self) {
+        self.background_hash = None;
+        if self.background_preset == BackgroundPreset::Custom {
+            self.background_preset = BackgroundPreset::Default;
+        }
     }
 
     pub fn public(&self) -> PublicSettings {
@@ -138,6 +224,10 @@ impl Settings {
             tmdb_api_key_set: self.tmdb_api_key.is_some(),
             transcode_hw_accel: self.transcode_hw_accel,
             max_transcode_jobs: self.max_transcode_jobs,
+            background_preset: self.background_preset,
+            background_url: self.background_url(),
+            has_custom_background: self.background_hash.is_some(),
+            custom_background_url: self.custom_background_url(),
         }
     }
 }
@@ -155,5 +245,55 @@ mod tests {
             assert_eq!(HwAccelSetting::parse(name), Some(value));
         }
         assert!(serde_json::from_str::<HwAccelSetting>("\"cuda\"").is_err());
+    }
+
+    #[test]
+    fn background_preset_round_trips_through_json() {
+        for preset in BackgroundPreset::ALL {
+            let json = format!("\"{}\"", preset.as_str());
+            assert_eq!(serde_json::from_str::<BackgroundPreset>(&json).unwrap(), preset);
+            assert_eq!(serde_json::to_string(&preset).unwrap(), json);
+            assert_eq!(BackgroundPreset::parse(preset.as_str()), Some(preset));
+        }
+        assert!(serde_json::from_str::<BackgroundPreset>("\"Ridge\"").is_err());
+    }
+
+    #[test]
+    fn background_url_needs_custom_preset_and_image() {
+        let mut settings = Settings { background_hash: Some("ab12".into()), ..Settings::default() };
+        assert_eq!(settings.background_url(), None);
+        settings.background_preset = BackgroundPreset::Custom;
+        assert_eq!(settings.background_url().as_deref(), Some("/api/v1/system/backdrop?v=ab12"));
+        settings.background_hash = None;
+        assert_eq!(settings.background_url(), None);
+    }
+
+    #[test]
+    fn uploaded_backdrop_is_visible_to_admins_under_any_preset() {
+        let mut settings = Settings { background_hash: Some("ab12".into()), ..Settings::default() };
+        for preset in [BackgroundPreset::Ridge, BackgroundPreset::Custom] {
+            settings.background_preset = preset;
+            let public = settings.public();
+            assert!(public.has_custom_background);
+            assert_eq!(public.custom_background_url.as_deref(), Some("/api/v1/settings/backdrop?v=ab12"));
+        }
+        settings.background_hash = None;
+        let public = settings.public();
+        assert!(!public.has_custom_background && public.custom_background_url.is_none());
+    }
+
+    #[test]
+    fn removing_the_backdrop_only_resets_the_custom_preset() {
+        let with = |preset| Settings {
+            background_preset: preset,
+            background_hash: Some("ab12".into()),
+            ..Settings::default()
+        };
+        let mut settings = with(BackgroundPreset::Ridge);
+        settings.remove_backdrop();
+        assert_eq!((settings.background_preset, settings.background_hash), (BackgroundPreset::Ridge, None));
+        let mut settings = with(BackgroundPreset::Custom);
+        settings.remove_backdrop();
+        assert_eq!((settings.background_preset, settings.background_hash), (BackgroundPreset::Default, None));
     }
 }

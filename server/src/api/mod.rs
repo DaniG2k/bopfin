@@ -9,7 +9,9 @@ mod stream;
 mod system;
 
 use axum::{
-    Router, middleware,
+    Router,
+    extract::DefaultBodyLimit,
+    middleware,
     routing::{delete, get, post, put},
 };
 use tower_http::compression::CompressionLayer;
@@ -19,6 +21,7 @@ use crate::{auth::require_auth, state::AppState};
 pub fn router(app: &AppState) -> Router<AppState> {
     let public = Router::new()
         .route("/system/status", get(system::status))
+        .route("/system/backdrop", get(system::backdrop))
         .route("/setup", post(system::setup))
         .route("/auth/login", post(system::login));
 
@@ -28,6 +31,13 @@ pub fn router(app: &AppState) -> Router<AppState> {
         .route("/users", get(system::list_users).post(system::create_user))
         .route("/users/{id}", delete(system::delete_user))
         .route("/settings", get(system::get_settings).patch(system::update_settings))
+        .route(
+            "/settings/backdrop",
+            get(system::custom_backdrop)
+                .put(system::upload_backdrop)
+                .delete(system::delete_backdrop)
+                .layer(DefaultBodyLimit::max(system::MAX_BACKDROP_BYTES)),
+        )
         .route("/libraries", get(libraries::list).post(libraries::create))
         .route("/libraries/{id}", delete(libraries::remove))
         .route("/libraries/scan", post(libraries::scan))

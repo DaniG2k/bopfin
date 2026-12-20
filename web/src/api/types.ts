@@ -18,6 +18,9 @@ export interface SystemCounts {
   libraries: number;
 }
 
+/** The image behind every page: Bopfin's own pastel wash, a bundled scene, or the admin's upload. */
+export type BackgroundPreset = "default" | "ridge" | "signal" | "dunes" | "tides" | "afterglow" | "custom";
+
 export interface SystemStatus {
   initialized: boolean;
   version: string;
@@ -25,6 +28,10 @@ export interface SystemStatus {
   hw_accel: string;
   ffmpeg_available: boolean;
   counts: SystemCounts;
+  /** Absent on servers that predate backdrops. */
+  background_preset?: BackgroundPreset;
+  /** Where the uploaded image is served; only set while the preset is `custom`. */
+  background_url?: string | null;
 }
 
 export type UserRole = "admin" | "member";
@@ -91,6 +98,12 @@ export interface Settings {
   tmdb_api_key_set: boolean;
   transcode_hw_accel: HwAccel;
   max_transcode_jobs: number;
+  background_preset?: BackgroundPreset;
+  background_url?: string | null;
+  /** An uploaded image is kept on the server, whichever background is active. Absent on older servers. */
+  has_custom_background?: boolean;
+  /** Admin-only address of that image, served even while another background is active. */
+  custom_background_url?: string | null;
 }
 
 export interface SettingsPatch {
@@ -98,6 +111,15 @@ export interface SettingsPatch {
   tmdb_api_key?: string;
   transcode_hw_accel?: HwAccel;
   max_transcode_jobs?: number;
+  /** `custom` is only accepted once an image was uploaded. */
+  background_preset?: BackgroundPreset;
+}
+
+export interface BackdropUpload {
+  background_preset: "custom";
+  background_url: string;
+  has_custom_background?: boolean;
+  custom_background_url?: string | null;
 }
 
 export interface FsEntry {

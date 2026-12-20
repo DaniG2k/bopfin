@@ -152,6 +152,14 @@ export function deckSummary(state: PlayerState): { position: number; total: numb
   };
 }
 
+/** A shuffle deck the server is dealing right now. */
+interface PendingDeal {
+  /** The mode it was asked for, which is what the deck will be once it lands. */
+  mode: ShuffleMode;
+  /** Asks for the same deal again in another mode; that supersedes this one. */
+  redo: (mode: ShuffleMode) => Promise<void>;
+}
+
 interface LoadOptions {
   autoplay: boolean;
   /** A new listen (resets scrobble accounting) rather than a quality switch / retry. */
@@ -178,6 +186,8 @@ export class AudioEngine {
    */
   private transportGen = 0;
   private fetching: Promise<PageResult> | null = null;
+  /** Set exactly while `state.starting` is true; see `replaceSource`. */
+  private pendingDeal: PendingDeal | null = null;
   private readonly mediaActions = new Set<MediaSessionAction>();
   private listened = 0;
   private scrobbled = false;
@@ -281,7 +291,7 @@ export class AudioEngine {
     this.transportGen += 1;
     const queue = makeEntries(tracks, 0);
     const index = clamp(startIndex, 0, queue.length - 1);
-    this.set({ queue, index, source: { kind: "list", label, total: queue.length }, starting: false });
+    this.set({ queue, index, source: { kind: "list", label, total: queue.length } });
     this.load(queue[index], { autoplay: true, fresh: true });
   };
 
@@ -296,7 +306,6 @@ export class AudioEngine {
       queue,
       index: start,
       source: { kind: "query", label, total, nextOffset: baseOffset + tracks.length, exhausted: false, query },
-      starting: false,
     });
     this.load(queue[start], { autoplay: true, fresh: true });
     void this.ensureAhead();
@@ -307,9 +316,13 @@ export class AudioEngine {
    * matching track and we walk it slice by slice, so nothing repeats until the
    * whole deck has been played.
    */
-  startShuffle = async (filters: ShuffleFilters = {}, label = "Entire Library"): Promise<void> => {
+  startShuffle = (filters: ShuffleFilters = {}, label = "Entire Library"): Promise<void> =>
+    this.deal(filters, label, this.state.shuffleMode, ++this.transportGen);
+
+  /** `gen` as for `redeal`: asking again in another mode must not undo a pause made since. */
+  private async deal(filters: ShuffleFilters, label: string, mode: ShuffleMode, gen: number): Promise<void> {
     const request: ShuffleRequest = {
-      mode: this.state.shuffleMode,
+      mode,
       seed: null,
       library_id: filters.library_id ?? null,
       genre: filters.genre ?? null,
@@ -321,24 +334,22 @@ export class AudioEngine {
       start_track_id: filters.start_track_id ?? null,
       limit: SLICE,
     };
-    const token = this.replaceSource();
-    const gen = ++this.transportGen;
-    this.set({ starting: true });
+    const token = this.replaceSource({ mode, redo: (next) => this.deal(filters, label, next, gen) });
     try {
       const deck = await api.shuffle(request);
       if (token !== this.sourceToken) return;
       if (deck.tracks.length === 0) {
-        this.set({ starting: false });
+        this.endDeal();
         this.notify("No tracks match this shuffle.");
         return;
       }
       this.applyDeck(deck, request, label, false, gen);
     } catch (cause) {
       if (token !== this.sourceToken) return;
-      this.set({ starting: false });
+      this.endDeal();
       this.notify(errorMessage(cause, "Couldn't start the shuffle."), "error");
     }
-  };
+  }
 
   /** Deals a brand-new permutation. The current track keeps playing and becomes card one. */
   reshuffle = (mode: ShuffleMode | null = null, keepCurrent = true): Promise<void> =>
@@ -351,29 +362,33 @@ export class AudioEngine {
   private async redeal(mode: ShuffleMode | null, keepCurrent: boolean, gen: number): Promise<void> {
     const source = this.state.source;
     if (source?.kind !== "shuffle") return;
+    // "The deck's own mode" means the one already being dealt, when this supersedes a mode switch.
+    const requested = mode ?? this.pendingDeal?.mode ?? null;
     // Also drops any page of the old session that is still in flight.
-    const token = this.replaceSource();
-    this.set({ starting: true });
+    const token = this.replaceSource({
+      mode: requested ?? source.mode,
+      redo: (next) => this.redeal(next, keepCurrent, gen),
+    });
     const keepId = keepCurrent ? (this.current?.track.id ?? null) : null;
     try {
       let deck: ShuffleResponse;
       try {
-        deck = await api.reshuffle(source.sessionId, { mode, keep_current_track_id: keepId, limit: SLICE });
+        deck = await api.reshuffle(source.sessionId, { mode: requested, keep_current_track_id: keepId, limit: SLICE });
       } catch (cause) {
         // The session can expire (server restart); deal a fresh deck with the same filters.
         if (!(cause instanceof ApiError) || cause.status !== 404) throw cause;
-        deck = await api.shuffle({ ...source.request, mode: mode ?? source.mode, seed: null, start_track_id: keepId });
+        deck = await api.shuffle({ ...source.request, mode: requested ?? source.mode, seed: null, start_track_id: keepId });
       }
       if (token !== this.sourceToken) return;
       if (deck.tracks.length === 0) {
-        this.set({ starting: false });
+        this.endDeal();
         return;
       }
       this.applyDeck(deck, source.request, source.label, keepCurrent, gen);
       if (keepCurrent) this.notify(`Deck reshuffled · ${formatCount(deck.total_tracks)} tracks`, "success");
     } catch (cause) {
       if (token !== this.sourceToken) return;
-      this.set({ starting: false });
+      this.endDeal();
       this.notify(errorMessage(cause, "Couldn't reshuffle."), "error");
     }
   }
@@ -381,13 +396,36 @@ export class AudioEngine {
   setShuffleMode = (mode: ShuffleMode): void => {
     writeStored(STORE.shuffleMode, mode);
     this.set({ shuffleMode: mode });
+    // A deal in flight decides what the deck becomes, so it is what the choice is compared
+    // against. Going smart → uniform → smart must supersede the uniform deal even though the
+    // deck still on screen is smart, or that deal would land under a "Smart Shuffle" setting.
+    const pending = this.pendingDeal;
+    if (pending) {
+      if (pending.mode !== mode) void pending.redo(mode);
+      return;
+    }
     const source = this.state.source;
     if (source?.kind === "shuffle" && source.mode !== mode) void this.reshuffle(mode);
   };
 
-  private replaceSource(): number {
+  /**
+   * Every change of play source goes through here: it invalidates all async work in flight
+   * (deals, reshuffles, page fetches). A cancelled deal returns without touching state, so
+   * this is also the one place that settles `starting`: true only for the deal now beginning,
+   * and never left over from one that was superseded, cleared or stopped.
+   */
+  private replaceSource(dealing: PendingDeal | null = null): number {
+    const token = ++this.sourceToken;
     this.fetching = null;
-    return ++this.sourceToken;
+    this.pendingDeal = dealing;
+    this.set({ starting: dealing !== null });
+    return token;
+  }
+
+  /** The current deal ended without a deck (it failed, or matched nothing): the old source carries on. */
+  private endDeal(): void {
+    this.pendingDeal = null;
+    this.set({ starting: false });
   }
 
   /**
@@ -412,7 +450,6 @@ export class AudioEngine {
     this.set({
       queue,
       index: 0,
-      starting: false,
       source: {
         kind: "shuffle",
         label,
@@ -690,7 +727,7 @@ export class AudioEngine {
     this.audio.removeAttribute("src");
     this.audio.load();
     this.setProgress({ currentTime: 0, duration: 0, buffered: 0 });
-    this.set({ queue: [], index: -1, source: null, playing: false, buffering: false, starting: false, queueOpen: false });
+    this.set({ queue: [], index: -1, source: null, playing: false, buffering: false, queueOpen: false });
     if ("mediaSession" in navigator) {
       navigator.mediaSession.metadata = null;
       navigator.mediaSession.playbackState = "none";

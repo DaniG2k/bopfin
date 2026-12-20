@@ -1,33 +1,27 @@
 //! Album and artist documents.
 
-use super::common::{Ctx, push_unique, read_common, split_list};
+use super::common::{Ctx, extend_unique, read_common, split_list};
 use crate::ids::ProviderKind;
 use crate::model::{AlbumNfo, ArtistNfo, DiscographyEntry};
 use crate::xml::Node;
 
 /// Add Kodi's music `<style>`/`<mood>` as tags.
 fn add_style_tags(root: &Node, tags: &mut Vec<String>) {
-    for name in ["style", "mood"] {
-        for text in root.texts(name) {
-            for tag in split_list(text) {
-                push_unique(tags, tag);
-            }
-        }
-    }
+    let styles = ["style", "mood"]
+        .into_iter()
+        .flat_map(|name| root.texts(name).flat_map(split_list));
+    extend_unique(tags, styles);
 }
 
 pub(super) fn album(root: &Node) -> AlbumNfo {
     let mut common = read_common(root, Ctx::Album);
     add_style_tags(root, &mut common.tags);
-    for label in root.texts("label") {
-        push_unique(&mut common.studios, label.to_owned());
-    }
+    extend_unique(&mut common.studios, root.texts("label").map(str::to_owned));
 
     let mut album_artists = Vec::new();
     for credits in root.children_named("albumartistcredits") {
-        for name in credits.texts("artist") {
-            push_unique(&mut album_artists, name.to_owned());
-        }
+        let names = credits.texts("artist").map(str::to_owned);
+        extend_unique(&mut album_artists, names);
         if let Some(id) = credits.child_text("musicbrainzartistid") {
             common
                 .provider_ids

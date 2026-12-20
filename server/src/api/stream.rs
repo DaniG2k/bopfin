@@ -293,10 +293,15 @@ pub async fn artwork(
     let etag = format!("\"{hash}\"");
     // Artwork URLs contain a version, so a changed image gets a new URL.
     let cache = [(header::ETAG, etag.clone()), (header::CACHE_CONTROL, "private, max-age=2592000".to_owned())];
-    let known = headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok());
-    if known.is_some_and(|tags| tags.split(',').any(|t| t.trim().trim_start_matches("W/") == etag)) {
+    if is_cached(&headers, &etag) {
         return Ok((StatusCode::NOT_MODIFIED, cache).into_response());
     }
     let bytes = tokio::fs::read(app.artwork.path(&hash)).await.map_err(|_| ApiError::not_found("Artwork"))?;
     Ok((cache, [(header::CONTENT_TYPE, mime)], bytes).into_response())
+}
+
+/// Whether the client's `If-None-Match` already names this entity tag.
+fn is_cached(headers: &HeaderMap, etag: &str) -> bool {
+    let known = headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok());
+    known.is_some_and(|tags| tags.split(',').any(|t| t.trim().trim_start_matches("W/") == etag))
 }

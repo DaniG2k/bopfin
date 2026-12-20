@@ -20,7 +20,7 @@ let os = 0;
 function steps(): string {
   switch (os) {
     case 1:
-      return `<h2>Ubuntu / Linux</h2>
+      return `<h3>Ubuntu / Linux</h3>
         <p>The installer starts Bopfin on systemd hosts. Otherwise, run <code>bopfin serve</code>.</p>
         ${commandLine(INSTALL_COMMAND)}
         ${commandLine('systemctl status bopfin.service')}
@@ -30,7 +30,7 @@ function steps(): string {
           ${commandLine(compose)}${commandLine('docker compose up -d')}
         </details>`;
     case 2:
-      return `<h2>Windows · PowerShell</h2>
+      return `<h3>Windows · PowerShell</h3>
         <p>The <a href="/install.ps1">PowerShell installer</a> builds from source with Git, Bun, Rust and the Visual Studio C++ build tools.</p>
         ${commandLine(windows)}
         ${commandLine('bopfin.exe serve')}
@@ -38,7 +38,7 @@ function steps(): string {
           <p>Replace C:\\Media with your library folder.</p>${commandLine(desktop)}
         </details>`;
     default:
-      return `<h2>macOS · Terminal</h2>
+      return `<h3>macOS · Terminal</h3>
         <p>Install Bopfin, then start your server.</p>
         ${commandLine(INSTALL_COMMAND)}
         ${commandLine('bopfin serve')}
@@ -55,7 +55,7 @@ function instructions(): string {
 
 export function quickstart(): string {
   return `<section class="subpage content setup">
-    <h1>Quick <em>Start</em></h1>
+    <h2 class="subhead">Quick <em>Start</em></h2>
     <ol class="steps"><li>Install</li><li>${icons.arrowRight}Add Movies &amp; Music folders</li><li>${icons.arrowRight}Press play</li></ol>
     <div id="install">${instructions()}</div></section>`;
 }

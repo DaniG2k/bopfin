@@ -36,4 +36,5 @@ export const icons = {
   ),
   compare: stroke('<path d="M3 7h18l-4-4M21 17H3l4 4"/>', 2),
   external: stroke('<path d="M5 19 19 5M7 5h12v12"/>', 2),
+  arrowUp: stroke('<path d="M12 19V5M6 11l6-6 6 6"/>', 2.1),
 };

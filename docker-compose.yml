@@ -19,6 +19,12 @@ services:
       # Which GPU to use for VAAPI, on machines with more than one (see `ls /dev/dri`).
       BOPFIN_VAAPI_DEVICE: "${BOPFIN_VAAPI_DEVICE:-/dev/dri/renderD128}"
       TZ: "UTC"
+      # Reverse proxies whose X-Forwarded-For header is believed (comma-separated CIDRs); it decides
+      # which client the sign-in throttling counts. The default, 127.0.0.0/8,::1, only trusts this
+      # container itself. A proxy on the host or in another container connects from a Docker
+      # network, so add that one (`docker network inspect bridge`), but only while the port is
+      # published on 127.0.0.1 as above, or anyone could make up their address:
+      # BOPFIN_TRUSTED_PROXIES: "127.0.0.0/8,::1,172.16.0.0/12"
     volumes:
       # Persistent SQLite database (WAL + FTS5) and cached artwork
       - bopfin_data:/data
