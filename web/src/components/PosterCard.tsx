@@ -140,7 +140,7 @@ export function PosterCard({ entity, variant = "poster", caption = false, classN
           <button
             type="button"
             className={cx(
-              "absolute flex size-11 scale-90 cursor-pointer items-center justify-center rounded-full bg-primary text-on-primary opacity-0 shadow-xl transition duration-200 hover:scale-105 hover:bg-[#4537b6] focus-visible:opacity-100 group-hover/card:scale-100 group-hover/card:opacity-100",
+              "absolute flex size-11 scale-90 cursor-pointer items-center justify-center rounded-full bg-primary text-on-primary opacity-0 shadow-xl transition duration-200 hover:scale-105 hover:brightness-95 focus-visible:opacity-100 group-hover/card:scale-100 group-hover/card:opacity-100",
               landscape ? "top-1/2 left-1/2 -translate-x-1/2 -translate-y-[70%]" : "top-3 left-3",
             )}
             onClick={() => playVideo(media)}

@@ -1,0 +1,139 @@
+/*
+ * Emerald Lounge — sage linen and deep jade by day; after dark, warm brass glows against emerald
+ * glass in a quiet garden listening room. Swatches mirror ./meta.ts.
+ *
+ * Every text/surface pair below clears WCAG AA (>= 4.5:1) in both modes, including labels on the
+ * Liquid Glass droplet and text over the ambient wash at its strongest.
+ */
+
+/* ---------------------------------------------------------------- Light: sage linen & jade */
+:root[data-palette='emerald-lounge'] {
+  --paper: #f2f4e9;
+  --card: #fffef6;
+  --ink: #142e26;
+  --muted: #4a5c52;
+  --edge: #dde2cf;
+  --soft: #e8eedd;
+  --violet: #075b45;
+  --accent: #298064;
+  --lilac: #d9eede;
+  --green: #55650f;
+  --mint: #ecf1c9;
+  --blush: #fbe4df;
+  --rose: #c22e49;
+  --danger: #a11b38;
+  --shadow: 0 3px 1px #142e2606, 0 10px 38px #142e260a;
+  --color-primary: #075b45;
+  --color-on-primary: #fff;
+
+  /* Theme-private: the brass cue, and the pressed-enamel faces of the primary button. */
+  --brass: #96741a;
+  --primary-top: #0f7358;
+  --primary-edge: #064e3b;
+  --primary-ledge: #04402f;
+  --primary-glow: #075b452e;
+  --primary-sheen: #ffffff40;
+  --primary-hover: #054a38;
+  --progress-gradient: linear-gradient(90deg, var(--violet), var(--accent) 45%, var(--brass));
+
+  /* Liquid Glass: a celadon droplet in a sage well. */
+  --glass-body:
+    radial-gradient(120% 80% at 50% -18%, rgb(255 255 255 / 0.7), transparent 62%),
+    linear-gradient(rgb(240 250 242 / 0.84), rgb(203 234 214 / 0.74));
+  --glass-edge: rgb(255 255 255 / 0.75);
+  --glass-rim: inset 0 1.5px 1px rgb(255 255 255 / 0.9), inset 0 -1.5px 2.5px rgb(41 128 100 / 0.24);
+  --glass-rim-lifted: inset 0 2px 1.5px #fff;
+  --glass-contact: rgb(20 46 38 / 0.1);
+  --glass-shade: rgb(7 91 69 / 0.14);
+  --glass-shade-lifted: rgb(7 91 69 / 0.28);
+  --glass-glow: rgb(255 255 255 / 0.45);
+  --glass-glint: rgb(255 255 255 / 0.9);
+  --glass-well: color-mix(in srgb, var(--soft) 86%, transparent);
+  --glass-well-rim: inset 0 1.5px 3px rgb(20 46 38 / 0.09), inset 0 -1px 0 rgb(255 255 255 / 0.75);
+}
+
+/* ------------------------------------------- Dark: midnight conservatory, jade & brass glow */
+:root[data-palette='emerald-lounge'][data-theme='dark'],
+:root[data-palette='emerald-lounge'] .cinema {
+  --paper: #081e1a;
+  --card: #10332b;
+  --ink: #f1f6e9;
+  --muted: #b3c6b7;
+  --edge: #2a5346;
+  --soft: #1b4037;
+  --violet: #87e3ba;
+  --accent: #e7c27b;
+  --lilac: #0e5241;
+  --green: #d3dc8a;
+  --mint: #33411c;
+  --blush: #4c2530;
+  --rose: #ffa0b1;
+  --danger: var(--rose);
+  --shadow: 0 7px 36px #020c0a40;
+  --color-primary: #87e3ba;
+  --color-on-primary: #06231b;
+
+  --brass: #e7c27b;
+  --primary-top: #a8f0d0;
+  --primary-edge: #6fcfa5;
+  --primary-ledge: #4fa988;
+  --primary-glow: #87e3ba29;
+  --primary-sheen: #ffffff73;
+  --primary-hover: #a8f0d0;
+  --progress-gradient: linear-gradient(90deg, #2fb88a, var(--violet) 45%, var(--brass));
+
+  /* Liquid Glass: emerald-tinted, with a gold-mint glint when the droplet travels. */
+  --glass-body:
+    radial-gradient(120% 80% at 50% -18%, rgb(214 255 232 / 0.14), transparent 62%),
+    linear-gradient(rgb(18 88 68 / 0.72), rgb(10 62 48 / 0.66));
+  --glass-edge: rgb(190 255 225 / 0.16);
+  --glass-rim: inset 0 1.5px 1px rgb(214 255 232 / 0.3), inset 0 -1.5px 2.5px rgb(2 12 10 / 0.5);
+  --glass-rim-lifted: inset 0 2px 1.5px rgb(214 255 232 / 0.5);
+  --glass-contact: rgb(2 12 10 / 0.42);
+  --glass-shade: rgb(2 12 10 / 0.38);
+  --glass-shade-lifted: rgb(64 200 150 / 0.3);
+  --glass-glow: rgb(135 227 186 / 0.12);
+  --glass-glint: rgb(231 214 160 / 0.34);
+  --glass-well: color-mix(in srgb, var(--soft) 86%, transparent);
+  --glass-well-rim: inset 0 1.5px 3px rgb(2 12 10 / 0.42), inset 0 -1px 0 rgb(214 255 232 / 0.06);
+}
+
+/* ------------------------------------------------------------------------- Ambient wash */
+/* Brass lamplight low on the left, celadon and sage drifting in from the right. */
+:root[data-palette='emerald-lounge'] #root::before {
+  background:
+    radial-gradient(ellipse 44% 48% at 6% 43%, #f1e8bd 0%, transparent 97%),
+    radial-gradient(ellipse 40% 42% at 92% 53%, #c9ecd8, transparent),
+    radial-gradient(ellipse 54% 50% at 69% 35%, #dbe9c8, transparent);
+  opacity: 0.72;
+}
+/* The same three blooms after dark: a brass ember and two pools of jade. */
+:root[data-palette='emerald-lounge'][data-theme='dark'] #root::before {
+  background:
+    radial-gradient(ellipse 44% 48% at 6% 43%, #6a5420 0%, transparent 97%),
+    radial-gradient(ellipse 40% 42% at 92% 53%, #0f7256, transparent),
+    radial-gradient(ellipse 54% 50% at 69% 35%, #1c5f50, transparent);
+  opacity: 0.34;
+}
+
+/* ---------------------------------------------------------------------------- Components */
+/* Jade running out to brass. */
+:root[data-palette='emerald-lounge'] .progress-fill {
+  background: var(--progress-gradient);
+}
+
+/* index.css paints the primary button's faces in fixed violet; repaint them from the tokens above. */
+:root[data-palette='emerald-lounge'] .btn-primary {
+  background: linear-gradient(var(--primary-top), var(--color-primary));
+  border-color: var(--primary-edge);
+  box-shadow: inset 0 1px 0 var(--primary-sheen), 0 3px 0 var(--primary-ledge), 0 6px 14px var(--primary-glow);
+}
+:root[data-palette='emerald-lounge'] .btn-primary:not(:disabled):active {
+  box-shadow: none;
+}
+/* PosterCard's play button hovers to a fixed violet (`hover:bg-[#4537b6]`). */
+@media (hover: hover) {
+  :root[data-palette='emerald-lounge'] .hover\:bg-\[\#4537b6\]:hover {
+    background-color: var(--primary-hover);
+  }
+}

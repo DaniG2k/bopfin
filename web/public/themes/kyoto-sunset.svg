@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img" aria-labelledby="title">
+  <title id="title">Kyoto Sunset — a glass music player above the hills and a lantern-lit pagoda</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#df7359"/>
+      <stop offset=".48" stop-color="#ffbc7e"/>
+      <stop offset="1" stop-color="#fff0c4"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fff6cd"/>
+      <stop offset="1" stop-color="#ffdb85"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".4" y2="1">
+      <stop stop-color="#fffaf0" stop-opacity=".97"/>
+      <stop offset="1" stop-color="#ffe4c7" stop-opacity=".82"/>
+    </linearGradient>
+    <filter id="soft" x="-20%" y="-40%" width="140%" height="180%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+    <path id="pine" d="M0-32-4-18-2-19-7-9-4-10-9 0H9L4-10 7-9 2-19 4-18Z"/>
+    <g id="roof">
+      <path d="M-10 13V2Q-17 2-21-2Q-11 0 0-6Q11 0 21-2Q17 2 10 2V13"/>
+      <path d="M-7 2h2v3h-2zm4 0h2v3h-2zm4 0h2v3H1zm4 0h2v3H5z" fill="#ffc183"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h320v200H0z"/>
+  <circle cx="211" cy="72" r="49" fill="#ffda83" opacity=".38" filter="url(#soft)"/>
+  <circle cx="211" cy="72" r="39" fill="url(#sun)"/>
+  <path fill="#ffebbd" opacity=".56" d="M0 34h38q5 0 5-3t5-3h31q6 0 6 3t6 3h28q5 0 5 2t-5 2H0zm127 39h31q5 0 5-3t5-3h23q4 0 4 2t-4 2h-7q-4 0-4 2t-4 2h-49zm106-23h52q6 0 6-3t6-3h23v9h-87z"/>
+  <path fill="none" stroke="#773c33" stroke-linecap="round" stroke-width="1.4" d="M126 46q5-1 8 3 2-5 7-6m5-11q4 0 6 3 1-4 5-5m-1 20q3 0 5 2 1-3 4-4"/>
+  <path fill="#d47b59" d="M0 77Q38 83 65 99T146 92Q158 85 168 92T190 96L208 103Q223 100 237 90T266 84L320 67V200H0Z"/>
+  <path fill="#a35343" d="M0 56Q38 60 66 86T133 106T177 110Q209 128 238 108T281 95L320 88V200H0Z"/>
+  <path fill="#783d35" d="M0 87Q29 83 64 105T129 124Q152 124 180 140Q230 131 253 111L320 100V200H0Z"/>
+  <g fill="#4c2a27">
+    <path d="M269 67l2-31 2 31m-6-13h8l-4 5zm1-5h6l-3 4z"/>
+    <use href="#roof" transform="translate(271 67) scale(.74)"/>
+    <use href="#roof" transform="translate(271 77) scale(.82)"/>
+    <use href="#roof" transform="translate(271 88) scale(.9)"/>
+    <use href="#roof" transform="translate(271 100)"/>
+    <use href="#roof" transform="translate(271 113) scale(1.12)"/>
+    <use href="#pine" x="243" y="139"/>
+    <use href="#pine" x="252" y="134"/>
+    <use href="#pine" x="297" y="121"/>
+    <use href="#pine" x="306" y="114"/>
+    <use href="#pine" x="315" y="117"/>
+    <path d="M0 173Q64 139 128 152T228 138T284 120L320 99V200H0Z"/>
+  </g>
+  <path fill="#302320" d="M0 126Q31 130 59 147T134 168Q175 166 205 181Q245 173 271 155T320 137V200H0Z"/>
+  <rect x="26" y="72" width="143" height="88" rx="17" fill="#421918" opacity=".36" filter="url(#soft)"/>
+  <rect x="26" y="65" width="143" height="88" rx="17" fill="url(#glass)" stroke="#fff7da"/>
+  <g fill="#37221e">
+    <circle cx="59" cy="97" r="19"/>
+    <g stroke="#895043" fill="none">
+      <circle cx="59" cy="97" r="15"/>
+      <circle cx="59" cy="97" r="12"/>
+    </g>
+    <circle cx="59" cy="97" r="7" fill="#d65e32"/>
+    <circle cx="59" cy="97" r="2" fill="#fff0da"/>
+    <rect x="88" y="86" width="64" height="6" rx="3"/>
+    <rect x="88" y="99" width="42" height="4" rx="2" opacity=".54"/>
+  </g>
+  <rect x="40" y="123" width="64" height="20" rx="10" fill="#b43e24"/>
+  <path fill="#fffaf0" d="M68 128v10l9-5z"/>
+  <rect x="110" y="123" width="45" height="20" rx="10" fill="#ffc183"/>
+  <path fill="#9d3520" d="M133 139l-6-6c-3-4 3-8 6-4 3-4 9 0 6 4z"/>
+</svg>

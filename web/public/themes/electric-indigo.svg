@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200">
+<title>Electric Indigo — vinyl player in cobalt and cyan light</title>
+<defs>
+  <linearGradient id="beam" x2="1" y2=".25">
+    <stop stop-color="#2450ff"/><stop offset=".28" stop-color="#68ffff"/>
+    <stop offset=".55" stop-color="#2c6aff"/><stop offset=".8" stop-color="#945aff"/>
+    <stop offset="1" stop-color="#ff94eb"/>
+  </linearGradient>
+  <linearGradient id="glass" x2=".42" y2="1">
+    <stop stop-color="#98dbff" stop-opacity=".46"/><stop offset=".38" stop-color="#203377" stop-opacity=".78"/>
+    <stop offset=".85" stop-color="#080f2d" stop-opacity=".89"/><stop offset="1" stop-color="#434795" stop-opacity=".68"/>
+  </linearGradient>
+  <linearGradient id="edge" x2=".65" y2="1">
+    <stop stop-color="#fff"/><stop offset=".34" stop-color="#7aefff" stop-opacity=".5"/>
+    <stop offset=".69" stop-color="#b8baff" stop-opacity=".16"/><stop offset="1" stop-color="#e6ddff" stop-opacity=".84"/>
+  </linearGradient>
+  <linearGradient id="disc" x2=".7" y2="1">
+    <stop stop-color="#020617"/><stop offset=".29" stop-color="#34448d"/>
+    <stop offset=".5" stop-color="#060923"/><stop offset=".72" stop-color="#111539"/>
+    <stop offset="1" stop-color="#5a4fac"/>
+  </linearGradient>
+  <linearGradient id="ice" x2=".7" y2="1">
+    <stop stop-color="white"/><stop offset=".55" stop-color="#64f6ff"/><stop offset="1" stop-color="#7686ff"/>
+  </linearGradient>
+  <linearGradient id="wave">
+    <stop stop-color="#58ccff"/><stop offset=".3" stop-color="#85ffff"/>
+    <stop offset=".66" stop-color="#828aff"/><stop offset="1" stop-color="#ffaafa"/>
+  </linearGradient>
+  <filter id="haze" filterUnits="userSpaceOnUse" x="-40" y="-40" width="400" height="280"><feGaussianBlur stdDeviation="14"/></filter>
+  <filter id="soft"><feGaussianBlur stdDeviation="3"/></filter>
+  <path id="arc" d="M-12 172C82 167 82 25 193 77S290 61 335 3"/>
+</defs>
+<path fill="#070e21" d="M0 0H320V200H0Z"/>
+<g filter="url(#haze)">
+  <ellipse cx="54" cy="120" rx="72" ry="61" fill="#1548ff"/>
+  <circle cx="295" cy="76" r="47" fill="#782eda"/>
+  <circle cx="268" cy="89" r="21" fill="#ff7add"/>
+  <ellipse cx="159" cy="148" rx="82" ry="19" fill="#343dff"/>
+  <use href="#arc" fill="none" stroke="url(#beam)" stroke-width="23"/>
+</g>
+<g filter="url(#soft)">
+  <circle cx="28" cy="36" r="9" fill="#298aff" opacity=".45"/>
+  <circle cx="60" cy="17" r="4" fill="#70eaff"/>
+  <circle cx="301" cy="141" r="12" fill="#ff86eb" opacity=".38"/>
+  <circle cx="265" cy="174" r="6" fill="#886aff"/>
+</g>
+<path fill="url(#beam)" opacity=".65" d="M-12 172C82 167 82 25 193 77S290 61 335 3V92C294 146 260 117 193 94S92 204-12 199Z"/>
+<g fill="none" stroke="url(#beam)">
+  <use href="#arc" stroke-width="9" filter="url(#soft)"/>
+  <use href="#arc" stroke-width="2"/>
+  <path d="M-5 149C65 143 117 15 197 65S295 39 326 13M-7 181C96 187 98 43 194 80S278 126 328 51"/>
+</g>
+<rect x="42" y="40" width="236" height="120" rx="26" fill="url(#glass)" stroke="url(#edge)" stroke-width="1.4"/>
+<g transform="translate(106 100)">
+  <circle r="46" fill="url(#disc)" stroke="url(#edge)"/>
+  <path d="M0 0-44-9A45 45 0 0 1-19-41ZM0 0 44 9A45 45 0 0 1 19 41Z" fill="url(#beam)" opacity=".46"/>
+  <g fill="none" stroke="#c0dfff" opacity=".24" stroke-width=".6">
+    <circle r="41"/><circle r="38"/><circle r="35"/><circle r="30"/><circle r="27"/><circle r="23"/>
+  </g>
+  <circle r="17" fill="url(#ice)"/><circle r="4" fill="#081436"/>
+</g>
+<path stroke="url(#wave)" stroke-width="3.4" stroke-linecap="round" d="M168 79v4m6-7v10m6-15v20m6-27v34m6-24v14m6-11v8m6-16v24m6-33v42m6-37v32m6-25v18m6-13v8m6-16v24m6-29v34m6-25v16m6-12v8m6-6v4"/>
+<rect x="164" y="109" width="98" height="32" rx="16" fill="url(#glass)" stroke="url(#edge)"/>
+<circle cx="213" cy="125" r="12" fill="url(#ice)"/>
+<path fill="#0b1c50" d="M210 119.5v11l9-5.5Z"/>
+<path fill="#edf7ff" d="M181 120h2v5l8-5v10l-8-5v5h-2zm64 0h-2v5l-8-5v10l8-5v5h2z"/>
+</svg>

@@ -1,0 +1,140 @@
+/*
+ * Velvet Theater — alabaster silk and cinema burgundy by day; crimson and champagne gold glowing
+ * against obsidian velvet once the house lights go down.
+ *
+ * Token names mirror index.css one for one, so `--violet` and `--lilac` keep their names here even
+ * though they carry burgundy and a blush-rose wash. Every text/surface pair below clears WCAG AA
+ * (4.5:1), including `--violet` on the glass droplet; `--accent` is a non-text colour (focus
+ * rings, borders) and clears 3:1. This file is deliberately unlayered so it wins over the `base`,
+ * `components` and `utilities` layers in index.css without `!important`.
+ */
+
+:root[data-palette='velvet-theater'] {
+  --paper: #faf5ed;
+  --card: #fffdf9;
+  --ink: #27161c;
+  --muted: #6a565a;
+  --edge: #eadccb;
+  --soft: #f4eadc;
+  --violet: #881633;
+  --accent: #986326;
+  --lilac: #fae3e4;
+  --green: #1f6a4c;
+  --mint: #dcefe1;
+  --blush: #fde0d8;
+  --rose: #c21f48;
+  --danger: #b3261e;
+  --shadow: 0 3px 1px #4a1c2207, 0 10px 38px #4a1c220a;
+  --color-primary: #881633;
+  --color-on-primary: #fffaf2;
+
+  /* Liquid Glass: a bead of rosé crystal on porcelain. Burgundy pools in its lower rim. */
+  --glass-body:
+    radial-gradient(120% 80% at 50% -18%, rgb(255 255 255 / 0.74), transparent 62%),
+    linear-gradient(rgb(255 247 245 / 0.86), rgb(250 223 224 / 0.76));
+  --glass-edge: rgb(255 255 255 / 0.8);
+  --glass-rim: inset 0 1.5px 1px rgb(255 255 255 / 0.92), inset 0 -1.5px 2.5px rgb(136 22 51 / 0.2);
+  --glass-rim-lifted: inset 0 2px 1.5px #fff;
+  --glass-contact: rgb(74 28 34 / 0.1);
+  --glass-shade: rgb(136 22 51 / 0.14);
+  --glass-shade-lifted: rgb(136 22 51 / 0.26);
+  --glass-glow: rgb(255 255 255 / 0.45);
+  --glass-glint: rgb(255 246 226 / 0.92);
+  --glass-well: color-mix(in srgb, var(--soft) 86%, transparent);
+  --glass-well-rim: inset 0 1.5px 3px rgb(74 28 34 / 0.09), inset 0 -1px 0 rgb(255 255 255 / 0.8);
+
+  /* The curtain rising: burgundy through crimson into stage gold. */
+  --velvet-progress: linear-gradient(90deg, var(--violet), #c2334f 48%, #c08a34);
+  /* Re-tints for the controls index.css paints in literal indigo. */
+  --velvet-btn-top: #a62a47;
+  --velvet-btn-edge: #6f0f28;
+  --velvet-btn-ledge: #5c0b20;
+  --velvet-btn-glow: #88163330;
+  --velvet-btn-sheen: #ffffff40;
+  --velvet-primary-hover: #6f0f28;
+}
+
+/* `.cinema` is always dark, so the player keeps the house-lights-down palette on the light theme. */
+:root[data-palette='velvet-theater'][data-theme='dark'],
+:root[data-palette='velvet-theater'] .cinema {
+  --paper: #09070a;
+  --card: #1b1117;
+  --ink: #fff6e8;
+  --muted: #cdb9b6;
+  --edge: #3b2630;
+  --soft: #261720;
+  --violet: #ff7387;
+  --accent: #f5d197;
+  --lilac: #3f1523;
+  --green: #8fdcb4;
+  --mint: #17382b;
+  --blush: #4a1c25;
+  --rose: #ffa3b1;
+  --danger: var(--rose);
+  --shadow: 0 7px 36px #00000057;
+  --color-primary: #ff4561;
+  --color-on-primary: #22040b;
+
+  /* Liquid Glass: a cut ruby under the projector — gold light on its crown, a gold glint in flight. */
+  --glass-body:
+    radial-gradient(120% 80% at 50% -18%, rgb(255 214 170 / 0.18), transparent 62%),
+    linear-gradient(rgb(100 18 40 / 0.74), rgb(62 11 27 / 0.7));
+  --glass-edge: rgb(255 222 184 / 0.2);
+  --glass-rim: inset 0 1.5px 1px rgb(255 230 198 / 0.34), inset 0 -1.5px 2.5px rgb(4 2 5 / 0.55);
+  --glass-rim-lifted: inset 0 2px 1.5px rgb(255 228 190 / 0.55);
+  --glass-contact: rgb(0 0 0 / 0.5);
+  --glass-shade: rgb(0 0 0 / 0.42);
+  --glass-shade-lifted: rgb(255 69 97 / 0.34);
+  --glass-glow: rgb(255 120 136 / 0.1);
+  --glass-glint: rgb(255 222 168 / 0.4);
+  --glass-well: color-mix(in srgb, var(--soft) 86%, transparent);
+  --glass-well-rim: inset 0 1.5px 3px rgb(0 0 0 / 0.5), inset 0 -1px 0 rgb(255 226 190 / 0.07);
+
+  --velvet-progress: linear-gradient(90deg, #e0304f, var(--violet) 48%, var(--accent));
+  --velvet-btn-top: #ff6f80;
+  --velvet-btn-edge: #d92c4b;
+  --velvet-btn-ledge: #a81c3a;
+  --velvet-btn-glow: #ff456133;
+  --velvet-btn-sheen: #ffffff59;
+  --velvet-primary-hover: #ff7d8c;
+}
+
+/* Ambient wash: blush rose low on the left, champagne on the right, porcelain light between. */
+:root[data-palette='velvet-theater'] #root::before {
+  background:
+    radial-gradient(ellipse 44% 48% at 6% 43%, #f9d9db 0%, transparent 97%),
+    radial-gradient(ellipse 40% 42% at 92% 53%, #f5e3bd, transparent),
+    radial-gradient(ellipse 54% 50% at 69% 35%, #fbe9dc, transparent);
+  opacity: 0.7;
+}
+/*
+ * House lights down: a ruby footlight, a thread of champagne and a wine-dark spill from above.
+ * Each pool carries its own alpha (gold least of all) so the obsidian stays black, never brown.
+ */
+:root[data-palette='velvet-theater'][data-theme='dark'] #root::before {
+  background:
+    radial-gradient(ellipse 44% 48% at 6% 43%, rgb(255 69 97 / 0.11) 0%, transparent 97%),
+    radial-gradient(ellipse 40% 42% at 92% 53%, rgb(245 209 151 / 0.05), transparent),
+    radial-gradient(ellipse 54% 50% at 69% 35%, rgb(168 28 64 / 0.16), transparent);
+  opacity: 1;
+}
+
+:root[data-palette='velvet-theater'] .progress-fill {
+  background: var(--velvet-progress);
+}
+
+/* index.css paints these in literal indigo, so they are re-tinted here to stay in palette. */
+:root[data-palette='velvet-theater'] .btn-primary {
+  background: linear-gradient(var(--velvet-btn-top), var(--color-primary));
+  border-color: var(--velvet-btn-edge);
+  box-shadow:
+    inset 0 1px 0 var(--velvet-btn-sheen),
+    0 3px 0 var(--velvet-btn-ledge),
+    0 6px 14px var(--velvet-btn-glow);
+}
+
+@media (hover: hover) {
+  :root[data-palette='velvet-theater'] .hover\:bg-\[\#4537b6\]:hover {
+    background-color: var(--velvet-primary-hover);
+  }
+}

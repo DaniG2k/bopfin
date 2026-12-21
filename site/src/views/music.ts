@@ -1,9 +1,10 @@
+import { FEATURED_ALBUMS } from '../data';
 import { icons } from '../icons';
 import { options, update } from '../components';
 import { shuffleLibrary, shufflePlaylist, trackAt, type ShuffleMode, type ShuffleResult } from '../shuffle';
 import { duration, esc, num, qs, type Actions } from '../lib/dom';
 
-const modes: ShuffleMode[] = ['smart', 'uniform', 'jellyfin'];
+const modes: ShuffleMode[] = ['smart', 'uniform', 'page'];
 let mode = 0;
 let result: ShuffleResult;
 let playlist: number[] = [];
@@ -14,12 +15,12 @@ function art(id: number): string {
   return `<span class="cover art-${id % 5}" aria-hidden="true"></span>`;
 }
 
-function trackRow(id: number, action: 'add' | 'remove' | 'track'): string {
+function trackRow(id: number, action: 'add' | 'remove' | 'track', active = false): string {
   const song = trackAt(id);
   const added = action === 'add' && playlist.includes(id);
-  const description = `${art(id)}<span class="track-name">${esc(song.title)}<small>${esc(song.artist)}</small></span><time>${duration(song.seconds)}</time>`;
+  const description = `${art(id)}<span class="track-name">${esc(song.title)}<small>${esc(song.artist)}</small></span><span class="codec-tag">${song.codec}</span><time>${duration(song.seconds)}</time>`;
   if (action === 'track')
-    return `<button class="track" data-action="track" data-index="${id}">${description}${icons.play}</button>`;
+    return `<button class="track${active ? ' is-playing' : ''}" data-action="track" data-index="${id}">${description}${active ? '<span class="eq"><i></i><i></i><i></i><i></i></span>' : icons.play}</button>`;
   const label = action === 'remove' ? 'Remove' : added ? 'Added' : 'Add';
   return `<li class="track">${description}
     <button class="round" data-action="${action}" data-index="${id}" aria-label="${label} ${esc(song.title)}" ${added ? 'disabled' : ''}>
@@ -27,26 +28,75 @@ function trackRow(id: number, action: 'add' | 'remove' | 'track'): string {
     </button></li>`;
 }
 
-function deck(): string {
+function musicDashboard(): string {
   const id = result.queue[playIndex];
   const current = trackAt(id);
   const upcoming = Array.from(
-    { length: 5 },
+    { length: 4 },
     (_, i) => result.queue[(playIndex + i + 1) % result.queue.length],
   );
-  return `<div class="now">
-      <span class="live"><span class="eq"><i></i><i></i><i></i><i></i></span> Now Playing</span>
-      ${art(id)}
-      <div aria-live="polite"><h2>${esc(current.title)}</h2><p>${esc(current.artist)} · ${current.codec}</p></div>
-      <div class="controls">
-        <button class="btn primary" data-action="shuffle">${icons.shuffle} Shuffle</button>
-        <button class="round" data-action="track" data-index="${upcoming[0]}" aria-label="Next track">${icons.next}</button>
+  return `<div class="music-dash">
+    <div class="music-hero">
+      <div class="music-hero-copy">
+        <span class="music-kicker">${icons.wave} True Library-Wide Shuffle</span>
+        <h2>25,000 tracks, zero repeats</h2>
+        <p>Artist-spaced Fisher-Yates shuffle across your entire lossless library in 6.5 ms.</p>
+      </div>
+      <div class="music-hero-actions">
+        <button class="btn primary" data-action="shuffle">${icons.shuffle} Shuffle All</button>
+        <a class="music-sandbox-link" href="/showcase#music">Full sandbox ${icons.arrowRight}</a>
       </div>
     </div>
-    <div class="upcoming"><h3>Shuffle deck <small>25,000 tracks</small></h3>
-      ${upcoming.map((id) => trackRow(id, 'track')).join('')}
-      <a href="/showcase#music">Try playlists ${icons.arrowRight}</a>
-    </div>`;
+
+    <div class="music-grid">
+      <div class="music-albums">
+        <div class="shelf-head">
+          <h3>Recently Added Albums</h3>
+          <span class="shelf-hint">FLAC · ALAC · Opus</span>
+        </div>
+        <div class="album-grid">
+          ${FEATURED_ALBUMS.map(
+            (alb) => `<button class="album-card" data-action="track" data-index="${alb.trackId}">
+              <span class="cover album-cover art-${alb.art}" aria-hidden="true">
+                <span class="album-badge">${alb.codec}</span>
+              </span>
+              <strong>${esc(alb.title)}</strong>
+              <small>${esc(alb.artist)}</small>
+            </button>`,
+          ).join('')}
+        </div>
+      </div>
+
+      <div class="music-queue">
+        <div class="shelf-head">
+          <h3>Up Next</h3>
+          <span class="shelf-hint">Smart queue</span>
+        </div>
+        <div class="queue-rows">
+          ${trackRow(id, 'track', true)}
+          ${upcoming.map((trackId) => trackRow(trackId, 'track')).join('')}
+        </div>
+      </div>
+    </div>
+
+    <div class="mini-player" aria-live="polite">
+      <div class="mini-player-meta">
+        ${art(id)}
+        <div class="mini-player-text">
+          <strong>${esc(current.title)}</strong>
+          <span>${esc(current.artist)}</span>
+        </div>
+        <span class="codec-tag">${current.codec}</span>
+      </div>
+      <div class="mini-player-rail" aria-hidden="true">
+        <span class="mini-player-bar"></span>
+      </div>
+      <div class="mini-player-controls">
+        <button class="round" data-action="shuffle" aria-label="Reshuffle library" title="Shuffle all">${icons.shuffle}</button>
+        <button class="round mini-play" data-action="track" data-index="${upcoming[0]}" aria-label="Next track" title="Next track">${icons.next}</button>
+      </div>
+    </div>
+  </div>`;
 }
 
 function distribution(): string {
@@ -68,7 +118,7 @@ function distribution(): string {
     <div class="stats" aria-live="polite">
       <span><strong>${num(reachable)}</strong> Tracks in rotation</span>
       <span><strong>${artistsHeard}</strong> Artists heard</span>
-      <span><strong>${repeats}</strong> Artist collisions</span>
+      <span><strong>${repeats}</strong> Back-to-back artist repeats</span>
     </div>
   </div>`;
 }
@@ -92,8 +142,8 @@ function lists(): string {
 
 function sandbox(): string {
   return `<div class="toolbar">
-    ${options('Shuffle mode', 'mode', ['Smart Shuffle <small>(Artist-Spaced)</small>', 'Pure Uniform', 'Jellyfin <small>(Page 1 Only)</small>'], mode)}
-    <button class="btn primary" data-action="shuffle">${icons.shuffle} Shuffle All 25,000 Songs</button>
+    ${options('Shuffle mode', 'mode', ['Smart Shuffle <small>(Artist-Spaced)</small>', 'Pure Random', 'Page only <small>(Example)</small>'], mode)}
+    <button class="btn primary" data-action="shuffle">${icons.shuffle} Shuffle ${num(result.reachable)} songs</button>
   </div>
   ${distribution()}
   <div class="lists">${lists()}</div>`;
@@ -106,14 +156,14 @@ export function renderMusic(home: boolean): string {
     result = shuffleLibrary(selected);
     playIndex = 0;
   }
-  return home ? `<div class="deck">${deck()}</div>` : `<div id="music">${sandbox()}</div>`;
+  return home ? `<div class="deck-wrap">${musicDashboard()}</div>` : `<div id="music">${sandbox()}</div>`;
 }
 
 function shuffle(): void {
-  const home = !!qs('.deck');
+  const home = !!qs('.deck-wrap');
   playIndex = 0;
   result = shuffleLibrary(home ? 'smart' : modes[mode]);
-  if (home) update('.deck', deck());
+  if (home) update('.deck-wrap', musicDashboard());
   else update('#music', sandbox());
 }
 
@@ -141,8 +191,15 @@ export const musicActions: Actions = {
   },
   shuffle,
   track: (el) => {
-    playIndex = result.queue.indexOf(Number(el.dataset.index));
-    update('.deck', deck());
+    const id = Number(el.dataset.index);
+    const idx = result.queue.indexOf(id);
+    if (idx >= 0) {
+      playIndex = idx;
+    } else {
+      result.queue[0] = id;
+      playIndex = 0;
+    }
+    update('.deck-wrap', musicDashboard());
   },
   add: (el) => changePlaylist('add', Number(el.dataset.index)),
   remove: (el) => changePlaylist('remove', Number(el.dataset.index)),

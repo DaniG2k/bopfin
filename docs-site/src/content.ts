@@ -62,7 +62,7 @@ export const platforms = [
   },
   {
     id: 'linux', title: 'Ubuntu / Linux', icon: icons.terminal,
-    body: `<p>Run the installer on a trusted network. On systemd hosts it starts Bopfin automatically. For local-only access, apply the <a href="/tailscale#loopback">systemd override</a> before installation.</p>
+    body: `<p>On Linux with systemd the installer starts Bopfin on all interfaces. Use a trusted network. For local-only access, apply the <a href="/tailscale#loopback">systemd override</a> before installation.</p>
       ${command(install)}
       <p>Check the running service.</p>${command('systemctl status bopfin.service')}
       <p>Without systemd, start the server yourself.</p>${command(serve)}`,
@@ -102,9 +102,39 @@ export const start: Guide = {
        <li>Enter the folders for <strong>Movies</strong>, <strong>TV Shows</strong> and <strong>Music</strong>. In Docker, use paths inside the container, such as <code>/media/movies</code>. Leave unused folders blank.</li></ol>`,
     },
     { id: 'scan', title: 'Scan and press play',
-      body: `<p>Choose <strong>Finish &amp; scan</strong>. Open a movie in Cinema or start a <a href="/music-shuffle">library-wide shuffle</a> in Music. You can add more folders later in Settings.</p>
-        <p>To check the scan, run this in a second terminal. Watch the movie and track counts increase.</p>${command(status)}
+      body: `<p>With at least one folder selected, choose <strong>Finish &amp; scan</strong>. Open a movie in Cinema or start a <a href="/music-shuffle">library-wide shuffle</a> in Music. You can add more folders later in Settings.</p>
+        <p>Bopfin looks up missing movie and TV artwork automatically. For a local-only library, finish setup without folders and <a href="/settings#metadata">turn off online lookups</a> before adding them.</p>
+        <p>To check the movie and track counts, run this in a second terminal.</p>${command(status)}
         <a class="feature" href="/tailscale">${icons.shield}<span><strong>Private access with Tailscale</strong>Stream away from home without opening a router port.</span>${icons.arrowRight}</a>`,
+    },
+  ],
+};
+
+export const settings: Guide = {
+  path: '/settings', label: 'Server Settings', icon: icons.star,
+  title: 'Server <em>settings</em>',
+  intro: 'Sign in as an administrator to manage artwork, choose a background or activate a Supporter Key.',
+  sections: [
+    { id: 'metadata', title: 'Find posters and episode details',
+      body: `<p>Online lookups are on by default. The scanner keeps local <code>.nfo</code> details and sidecar images first. When you supply a TMDB API key under <strong>Settings → Server → Metadata</strong>, Bopfin tries TMDB before the keyless providers.</p>
+        <ul><li><strong>TV shows.</strong> TVMaze supplies posters, backdrops, synopses, episode titles and stills.</li>
+        <li><strong>Movies.</strong> Bopfin uses IMDb, Wikipedia and AniList to fill gaps in artwork and descriptions.</li></ul>
+        <h3>Keep lookups local</h3>
+        <p>Switch off <strong>Automatic posters &amp; metadata</strong> and leave the TMDB key unset. The toggle controls keyless providers only. To clear a saved TMDB key and turn off keyless lookups, send this body to <a href="/api#libraries">PATCH /api/v1/settings</a>.</p>
+        ${command('{"online_metadata": false, "tmdb_api_key": ""}')}
+        <p>The <a href="/api#cli">startup options</a> <code>--online-metadata</code> and <code>BOPFIN_ONLINE_METADATA</code> override the saved toggle. Set either to <code>true</code> or <code>false</code>.</p>
+        <h3>Retry missing artwork</h3>
+        <p>Choose <strong>Settings → Libraries → Refresh posters &amp; metadata</strong> to check existing titles again. The API equivalent is <code>POST /api/v1/libraries/scan</code> with <code>{"refresh_metadata": true}</code>. Include a <code>library_id</code> to limit the scan to one library.</p>`,
+    },
+    { id: 'backgrounds', title: 'Choose a server background',
+      body: `<p>Open <strong>Settings → Appearance</strong>. Keep Default Pastel or choose one of the five bundled scenes. Their API values are <code>ridge</code>, <code>signal</code>, <code>dunes</code>, <code>tides</code> and <code>afterglow</code>.</p>
+        <p>Upload a JPEG, PNG or WebP up to 8 MiB to use your own image. The active custom image is public on the sign-in screen. Switching presets keeps your upload for later. Deleting the active upload restores Default Pastel.</p>`,
+    },
+    { id: 'support', title: 'Activate a Supporter Key',
+      body: `<p>A ${external('https://bopfin.com/support', 'Supporter Key')} is an optional one-time contribution. Both tiers add a thank-you badge in Settings. Every feature works without a key.</p>
+        <ol><li>After Stripe confirms payment, copy the complete key from the return page. Keep a private backup.</li>
+        <li>Open <strong>Settings → Support</strong> on your server, paste the key and choose <strong>Activate key</strong>.</li></ol>
+        <p>Bopfin verifies the Ed25519 signature offline. Members see the tier. Admins can also see the issue date and the name if supplied. Removing the key clears the badge. You can reactivate it from your backup.</p>`,
     },
   ],
 };
@@ -156,7 +186,7 @@ export const hardware: Guide = {
   intro: 'Let your GPU handle video conversion when a browser can’t play the original file.',
   sections: [
     { id: 'drivers', title: 'Choose a hardware encoder',
-      body: `<p>In <strong>Settings → Transcoding</strong>, start with <strong>Auto</strong>. Bopfin tests a real H.264 encode with each available backend until one works. Restart the server after installing drivers.</p>
+      body: `<p>In <strong>Settings → Server → Transcoding</strong>, start with <strong>Auto</strong>. Bopfin tests a real H.264 encode with each available backend until one works. Restart the server after installing drivers.</p>
         <h3>AMD Radeon · VA-API</h3><p>On Ubuntu, including GMKtec mini PCs with a Ryzen processor and Radeon 680M graphics, install Mesa’s VA-API drivers.</p>
         ${command('sudo apt update\nsudo apt install -y ffmpeg mesa-va-drivers vainfo')}
         <h3>Intel Quick Sync · QSV</h3><p>For Intel N100 and N150 systems, install the Intel media driver and an FFmpeg build with <code>h264_qsv</code>. VA-API is another option on Linux.</p>
@@ -184,7 +214,7 @@ docker compose exec bopfin vainfo --display drm --device "$device"`)}`,
     },
     { id: 'verify', title: 'Verify playback',
       body: `${command(status)}
-        <p>Check that <code>ffmpeg_available</code> is true and <code>hw_accel</code> shows your encoder. A value of <code>none</code> means software encoding. Check the FFmpeg path, drivers and permissions if you expected a GPU.</p>
+        <p>Check that <code>ffmpeg_available</code> is true and <code>hw_accel</code> shows your encoder. During startup, <code>none</code> can mean detection is still running. If it persists with FFmpeg available, Bopfin uses software encoding. Check the FFmpeg path, drivers and permissions if you expected a GPU.</p>
         <p>Try an <code>.avi</code>, <code>.ogm</code> or HEVC <code>.mkv</code>. The player automatically switches to HLS for incompatible formats. Bopfin can remux compatible streams without re-encoding video. Supported files use Direct Play, so an idle GPU can be normal.</p>`,
     },
   ],
@@ -219,12 +249,12 @@ export const migration: Guide = {
 export const music: Guide = {
   path: '/music-shuffle', label: 'Shuffle & Playlists', icon: icons.music,
   title: 'Music shuffle <em>&amp; playlists</em>',
-  intro: 'Shuffle a whole library of 50,000+ tracks, focus on a genre or build a playlist by hand.',
+  intro: 'Shuffle every matching track, focus on a genre or build a playlist by hand.',
   sections: [
     { id: 'shuffle', title: 'Shuffle your entire library',
       body: `<p>Open <strong>Music</strong>, clear any filters, pick a mode and choose <strong>Shuffle Entire Library</strong>. Bopfin builds one queue from every matching track ID, including tracks beyond the page you can see.</p>
         <h3>Smart Shuffle · <code>smart</code></h3><p>Artist-spaced shuffle spreads songs by the same artist across the queue. This reduces consecutive repeats, though they can still happen if one artist dominates your collection.</p>
-        <h3>Pure Random · <code>uniform</code></h3><p>Fisher–Yates shuffles the complete set with a seed from the operating system’s cryptographic random source. Each track appears once per cycle. Two songs by the same artist can land together.</p>`,
+        <h3>Pure Random · <code>uniform</code></h3><p>Fisher–Yates shuffles the complete set. Bopfin picks a random seed unless an API client supplies one. Each track appears once per cycle. Two songs by the same artist can land together.</p>`,
     },
     { id: 'playlists', title: 'Make a playlist',
       body: `<p>Go to <strong>Music → Playlists → New playlist</strong>, enter a name and select <strong>Create playlist</strong>. Open a track’s menu and choose your list under <strong>Add to playlist</strong>. Return to Playlists to play or shuffle just those tracks.</p>`,
@@ -234,9 +264,9 @@ export const music: Guide = {
         <p>On supported browsers, Media Session shows artwork and track information on your lock screen. Use your keyboard or headphones to pause, resume or skip tracks.</p>`,
     },
     { id: 'sessions', title: 'Continue a shuffle over the API',
-      body: `<p>Set <code>BOPFIN_TOKEN</code> to your <a href="/api#auth">session token</a>. This example requests the first 100 lossless tracks from a smart shuffle.</p>
+      body: `<p>Set the shell variable <code>SESSION_TOKEN</code> to your <a href="/api#auth">session token</a>. This example requests the first 100 lossless tracks from a smart shuffle.</p>
         ${command(String.raw`curl -fsS http://127.0.0.1:8096/api/v1/music/shuffle \
-  -H "Authorization: Bearer $BOPFIN_TOKEN" \
+  -H "Authorization: Bearer $SESSION_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"mode":"smart","lossless_only":true,"limit":100}'`)}
         <p>Use the returned <code>session_id</code> and <code>next_offset</code> with <code>GET /api/v1/music/shuffle/:session_id?offset=100&amp;limit=100</code>. Stop when <code>exhausted</code> is true. Starting another shuffle creates a new queue.</p>`,

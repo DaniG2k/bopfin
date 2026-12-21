@@ -1,0 +1,133 @@
+/*
+ * Electric Indigo — silver pearl & midnight studio cyan.
+ *
+ * Light: a crisp silver-pearl studio surface, glass-white cards, midnight navy ink and electric
+ * cobalt controls, cooled by an electric-ice wash with sky-cyan and fuchsia-berry highlights.
+ * Dark: a midnight navy control room, sapphire-slate cards and starlight ink, where neon cyan and
+ * electric violet glow through refractive indigo glass.
+ *
+ * Every text/surface pair below is checked against WCAG AA (>= 4.5:1) in both modes, including
+ * text over the ambient wash and over the Liquid Glass droplet.
+ */
+
+:root[data-palette='electric-indigo'] {
+  --paper: #f2f5fb;
+  --card: #fff;
+  --ink: #101832;
+  --muted: #4a5375;
+  --edge: #d8dfee;
+  --soft: #e8edf8;
+  --violet: #244de3;
+  --accent: #6552e8;
+  --lilac: #e1eaff;
+  --green: #046b62;
+  --mint: #cbf6ec;
+  --blush: #fde2f2;
+  --rose: #c2157a;
+  --danger: #a80f52;
+  --shadow: 0 3px 1px #10183206, 0 10px 38px #1b2f8a0b;
+  --color-primary: #244de3;
+  --color-on-primary: #fff;
+
+  /* Not base tokens: the primary button's lit top edge and base, and the far end of a progress bar. */
+  --ei-primary-top: #3d63f0;
+  --ei-primary-rim: #1f43cf;
+  --ei-primary-base: #1a37ad;
+  --ei-primary-halo: rgb(36 77 227 / 0.2);
+  --ei-progress-tail: #0789cb;
+
+  /* Liquid Glass: an ice-clear droplet that bends sky-cyan in on one side and violet on the other. */
+  --glass-body:
+    radial-gradient(120% 80% at 50% -18%, rgb(255 255 255 / 0.72), transparent 62%),
+    radial-gradient(90% 120% at 0% 100%, rgb(120 220 255 / 0.2), transparent 60%),
+    radial-gradient(90% 120% at 100% 100%, rgb(150 120 255 / 0.1), transparent 60%),
+    linear-gradient(rgb(240 246 255 / 0.86), rgb(220 230 255 / 0.76));
+  --glass-edge: rgb(255 255 255 / 0.8);
+  --glass-rim: inset 0 1.5px 1px rgb(255 255 255 / 0.92), inset 0 -1.5px 2.5px rgb(36 77 227 / 0.22);
+  --glass-rim-lifted: inset 0 2px 1.5px #fff;
+  --glass-contact: rgb(16 24 50 / 0.1);
+  --glass-shade: rgb(36 77 227 / 0.15);
+  --glass-shade-lifted: rgb(48 96 240 / 0.3);
+  --glass-glow: rgb(255 255 255 / 0.48);
+  --glass-glint: rgb(255 255 255 / 0.9);
+  --glass-well: color-mix(in srgb, var(--soft) 86%, transparent);
+  --glass-well-rim: inset 0 1.5px 3px rgb(16 24 50 / 0.1), inset 0 -1px 0 rgb(255 255 255 / 0.8);
+}
+
+/* `.cinema` is the always-dark player scope, so it takes the dark half of the palette in either mode. */
+:root[data-palette='electric-indigo'][data-theme='dark'],
+:root[data-palette='electric-indigo'] .cinema {
+  --paper: #070e21;
+  --card: #121d38;
+  --ink: #f3f7ff;
+  --muted: #aab6d6;
+  --edge: #293a63;
+  --soft: #1a2747;
+  --violet: #63e6ff;
+  --accent: #ae9bff;
+  --lilac: #1f2d68;
+  --green: #7af0c0;
+  --mint: #103f3a;
+  --blush: #47204c;
+  --rose: #ff93d6;
+  --danger: var(--rose);
+  --shadow: 0 7px 36px #02061066;
+  --color-primary: #3359f0;
+  --color-on-primary: #fff;
+
+  --ei-primary-top: #4467f6;
+  --ei-primary-rim: #2a4bd8;
+  --ei-primary-base: #1c36a8;
+  --ei-primary-halo: rgb(70 110 255 / 0.3);
+  --ei-progress-tail: #ff8fd8;
+
+  /* Liquid Glass: indigo glass lit from above, with cyan and violet-magenta caught in its lower corners. */
+  --glass-body:
+    radial-gradient(120% 80% at 50% -18%, rgb(190 236 255 / 0.16), transparent 62%),
+    radial-gradient(90% 120% at 0% 100%, rgb(64 208 255 / 0.12), transparent 60%),
+    radial-gradient(90% 120% at 100% 100%, rgb(190 104 255 / 0.16), transparent 60%),
+    linear-gradient(rgb(50 66 176 / 0.7), rgb(30 40 118 / 0.66));
+  --glass-edge: rgb(170 225 255 / 0.2);
+  --glass-rim: inset 0 1.5px 1px rgb(200 240 255 / 0.32), inset 0 -1.5px 2.5px rgb(3 7 20 / 0.5);
+  --glass-rim-lifted: inset 0 2px 1.5px rgb(214 244 255 / 0.5);
+  --glass-contact: rgb(3 7 20 / 0.42);
+  --glass-shade: rgb(3 7 20 / 0.38);
+  --glass-shade-lifted: rgb(120 104 255 / 0.36);
+  --glass-glow: rgb(99 230 255 / 0.16);
+  --glass-glint: rgb(206 244 255 / 0.34);
+  --glass-well: color-mix(in srgb, var(--soft) 86%, transparent);
+  --glass-well-rim: inset 0 1.5px 3px rgb(3 7 20 / 0.45), inset 0 -1px 0 rgb(170 215 255 / 0.07);
+}
+
+/* Ambient wash: a fuchsia-berry whisper, an aqua pool and an indigo-ice bloom over the pearl. */
+:root[data-palette='electric-indigo'] #root::before {
+  background:
+    radial-gradient(ellipse 44% 48% at 6% 43%, #f7dcf3 0%, transparent 97%),
+    radial-gradient(ellipse 40% 42% at 92% 53%, #c8f1f5, transparent),
+    radial-gradient(ellipse 54% 50% at 69% 35%, #d3dcff, transparent);
+  opacity: 0.7;
+}
+/* After dark the same three lamps glow violet-magenta, cyan and indigo; each sets its own strength. */
+:root[data-palette='electric-indigo'][data-theme='dark'] #root::before {
+  background:
+    radial-gradient(ellipse 44% 48% at 6% 43%, rgb(176 76 255 / 0.13) 0%, transparent 97%),
+    radial-gradient(ellipse 40% 42% at 92% 53%, rgb(40 200 255 / 0.1), transparent),
+    radial-gradient(ellipse 54% 50% at 69% 35%, rgb(64 84 255 / 0.16), transparent);
+  opacity: 1;
+}
+
+/* Cobalt through indigo into sky-cyan by day; cyan through violet into magenta at night. */
+:root[data-palette='electric-indigo'] .progress-fill {
+  background: linear-gradient(90deg, var(--violet), var(--accent) 45%, var(--ei-progress-tail));
+}
+
+/* The base primary button paints a fixed violet top edge and base; re-tint them to the cobalt. */
+:root[data-palette='electric-indigo'] .btn-primary {
+  background: linear-gradient(var(--ei-primary-top), var(--color-primary));
+  border-color: var(--ei-primary-rim);
+  box-shadow: inset 0 1px 0 #ffffff40, 0 3px 0 var(--ei-primary-base), 0 6px 14px var(--ei-primary-halo);
+}
+/* The base rule drops the shadow on press; keep that, since the re-tint above outranks it. */
+:root[data-palette='electric-indigo'] .btn-primary:not(:disabled):active {
+  box-shadow: none;
+}

@@ -97,7 +97,12 @@ Response `201`: `{ "library": Library }`
 ### `DELETE /api/v1/libraries/:id` (Admin) -> `204`
 
 ### `POST /api/v1/libraries/scan` (Admin)
-Request: `{ "library_id": "string | null" }`
+Both fields are optional. Supply `library_id` to scan one library, or omit it or pass `null` for all libraries. Set `refresh_metadata` to `true` to retry online lookups for previously checked titles. It defaults to `false` and respects the configured providers.
+
+```json
+{ "library_id": null, "refresh_metadata": true }
+```
+
 Response `202`: `{ "started": true }`
 
 ### `GET /api/v1/libraries/scan/status` (Auth)
@@ -140,7 +145,8 @@ interface SupporterInfo {
   issued_at: string; // YYYY-MM-DD
 }
 ```
-PATCH accepts optional `{ server_name, tmdb_api_key, transcode_hw_accel, max_transcode_jobs, background_preset }`.
+PATCH accepts optional `{ server_name, tmdb_api_key, transcode_hw_accel, max_transcode_jobs, background_preset, online_metadata }`.
+- `online_metadata` is the saved setting for keyless lookups (default `true`). `--online-metadata` or `BOPFIN_ONLINE_METADATA` overrides it at runtime. Local sidecars take priority. A configured TMDB key runs before keyless providers, even when this toggle is off. For local-only scans, disable keyless lookups and clear the TMDB key with `"tmdb_api_key": ""`.
 - Setting `background_preset: "custom"` requires an uploaded backdrop (`has_custom_background: true`); otherwise returns `400` (`bad_request`).
 - Selecting a bundled preset preserves the uploaded custom backdrop so admins can preview it via `custom_background_url` or switch back to `"custom"` without re-uploading.
 

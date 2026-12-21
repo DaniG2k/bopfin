@@ -1,13 +1,24 @@
 import './style.css';
 import { syncAllSwitches, syncGlide } from './components';
-import { BENCHMARKS } from './data';
+import { BENCHMARKS, measurement } from './data';
 import { icons } from './icons';
 import { qs, qsa, type Actions } from './lib/dom';
-import { navigation, footer, home, compare, pages, themes, type Page } from './sections';
+import {
+  navigation,
+  footer,
+  home,
+  compare,
+  support,
+  supportThanks,
+  pages,
+  themes,
+  type Page,
+} from './sections';
+import { initSupportThanks, previewTier } from './views/support';
 import { cinemaActions } from './views/cinema';
 import { switchOS } from './views/install';
 import { musicActions, namePlaylist } from './views/music';
-import { renderStage, switchStage } from './views/stage';
+import { renderStage, switchPalette, switchStage } from './views/stage';
 import { switchHardware } from './views/transcode';
 
 const system = matchMedia('(prefers-color-scheme: dark)');
@@ -47,11 +58,12 @@ async function copy(el: HTMLElement): Promise<void> {
   }
   el.querySelector('svg')!.outerHTML = ok ? icons.check : icons.copy;
   el.classList.toggle('copied', ok);
-  qs('span', el)!.textContent = ok ? 'Copied!' : 'Copy selection';
+  const status = qs('span', el)!;
+  status.textContent = ok ? 'Copied!' : 'Copy selection';
   window.setTimeout(() => {
     el.classList.remove('copied');
     el.querySelector('svg')!.outerHTML = icons.copy;
-    qs('span', el)!.textContent = '';
+    status.textContent = status.dataset.label ?? '';
   }, 1800);
 }
 
@@ -93,44 +105,25 @@ function animateCardRace(card: HTMLElement): void {
   const stat = BENCHMARKS[idx];
   if (!stat) return;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  card.classList.add('resetting');
-  card.classList.remove('racing', 'finished');
-  // Snap bars immediately back to 0% with transitions disabled before restarting the race.
-  void card.offsetWidth;
-  if (reduced) {
-    card.classList.remove('resetting');
-    card.classList.add('racing', 'finished');
-    return;
-  }
-  scheduleRaceFrame(() => {
-    card.classList.remove('resetting');
-    void card.offsetWidth;
-    scheduleRaceFrame(() => {
-      card.classList.add('racing');
+  card.classList.remove('finished');
+  const largest = Math.max(...stat.values);
+  stat.values.forEach((value, lane) => {
+    const out = qs(`[data-counter="${idx}-${lane}"]`, card)!;
+    const bar = qs(`[data-lane="${lane}"] .bar-fill`, card)!;
+    const fraction = value / largest;
+    const duration = reduced ? 0 : 450 + fraction * 1300;
+    bar.getAnimations().forEach(animation => animation.cancel());
+    bar.animate([{ width: '0%' }, { width: `${fraction * 100}%` }], {
+      duration, fill: 'forwards', easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
     });
-  });
-  stat.counter.forEach((cfg, laneIdx) => {
-    const out = qs(`[data-counter="${idx}-${laneIdx}"]`, card);
-    if (!out) return;
-    const dur = stat.durationMs[laneIdx];
     const start = performance.now();
-    const decimals = cfg.decimals ?? 0;
     const step = (now: number) => {
-      const t = Math.min(1, (now - start) / dur);
-      const eased = 1 - Math.pow(1 - t, 3);
-      const val = cfg.to * eased;
-      const formatted = decimals
-        ? val.toFixed(decimals)
-        : Math.round(val).toLocaleString('en-US');
-      out.textContent = `${cfg.prefix ?? ''}${formatted}${cfg.suffix}`;
-      if (t < 1) {
-        scheduleRaceFrame(step);
-      } else {
-        out.textContent = stat.values[laneIdx];
-        if (laneIdx === 0) card.classList.add('finished');
-      }
+      const t = duration ? Math.max(0, Math.min(1, (now - start) / duration)) : 1;
+      out.textContent = measurement(stat, lane, value * (1 - (1 - t) ** 3));
+      if (t < 1) scheduleRaceFrame(step);
+      else if (lane === 0) card.classList.add('finished');
     };
-    scheduleRaceFrame(step);
+    step(start);
   });
 }
 
@@ -172,6 +165,9 @@ const actions: Actions = {
       scheduleRaceTimeout(() => animateCardRace(card), i * 110);
     });
   },
+  'preview-tier': previewTier,
+  'preview-palette': switchPalette,
+  'retry-supporter-key': initSupportThanks,
   ...cinemaActions,
   ...musicActions,
   theme: (el) => {
@@ -185,18 +181,19 @@ const actions: Actions = {
   },
 };
 
-const routes: Record<Page, () => string> = {
+const routes: Record<Page | '/support/thanks', () => string> = {
   '/': home,
   '/showcase': renderStage,
   '/compare': compare,
+  '/support': support,
+  '/support/thanks': supportThanks,
 };
 
-let navPrevRect: { left: number; top: number; width: number; height: number } | null = null;
+let lastNavRect: { left: number; top: number; width: number; height: number } | null = null;
 
 function syncNavGlide(animate: boolean): void {
   const nav = qs<HTMLElement>('header.nav nav');
-  if (!nav) return;
-  navPrevRect = syncGlide(nav, 'a[aria-current="page"]', navPrevRect, animate);
+  if (nav) lastNavRect = syncGlide(nav, 'a[aria-current="page"]', lastNavRect, animate);
 }
 
 let headerObserver: IntersectionObserver | null = null;
@@ -226,13 +223,21 @@ function initBackToTop(): void {
 
 function mount(navigate = false): void {
   const path = location.pathname.replace(/\/+$/, '') || '/';
-  const page = Object.hasOwn(pages, path) ? (path as Page) : '/';
-  document.title = 'Bopfin — ' + (page === '/' ? 'Your movies & music, light as air.' : pages[page]);
-  document.querySelector<HTMLLinkElement>('link[rel="canonical"]')!.href = 'https://bopfin.com' + page;
+  const isThanks = path === '/support/thanks';
+  const page: Page = isThanks
+    ? '/support'
+    : Object.hasOwn(pages, path)
+      ? (path as Page)
+      : '/';
+  const routeKey = isThanks ? '/support/thanks' : page;
+  document.title =
+    'Bopfin — ' +
+    (isThanks ? 'Your Supporter Key' : page === '/' ? 'Your movies & music, light as air.' : pages[page]);
+  document.querySelector<HTMLLinkElement>('link[rel="canonical"]')!.href = 'https://bopfin.com' + routeKey;
   const app = qs('#app')!;
   const existingMain = qs<HTMLElement>('main', app);
   if (!existingMain) {
-    app.innerHTML = `${navigation(page, theme)}<main tabindex="-1">${routes[page]()}</main>${footer}`;
+    app.innerHTML = `${navigation(page, theme)}<main tabindex="-1">${routes[routeKey]()}</main>${footer}`;
     syncNavGlide(false);
     initBackToTop();
   } else {
@@ -243,7 +248,7 @@ function mount(navigate = false): void {
         link.removeAttribute('aria-current');
       }
     });
-    existingMain.innerHTML = routes[page]();
+    existingMain.innerHTML = routes[routeKey]();
     syncNavGlide(true);
   }
   syncAllSwitches(app, false);
@@ -251,6 +256,9 @@ function mount(navigate = false): void {
     initRaceCharts();
   } else {
     clearRaceAnimations();
+  }
+  if (isThanks) {
+    void initSupportThanks();
   }
   if (navigate) {
     if (location.hash) {

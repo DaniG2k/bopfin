@@ -1,0 +1,137 @@
+/*
+ * Nordic Fjord — glacier slate & polar aurora teal.
+ *
+ * Day:   pale glacier mist, snow cards, slate-fjord ink, cobalt controls, ocean-teal accent.
+ * Night: polar-night slate, arctic cards, snow-mist ink, aurora teal on frost sapphire.
+ *
+ * Every text/surface pair below clears WCAG AA (>= 4.5:1); focus rings and borders drawn in
+ * `--accent` clear 3:1. This file is deliberately unlayered so it wins over the `base`,
+ * `components` and `utilities` layers in index.css without `!important`.
+ */
+
+:root[data-palette='nordic-fjord'] {
+  --paper: #eef5fa;
+  --card: #fff;
+  --ink: #14283e;
+  --muted: #48607a;
+  --edge: #d3e0ea;
+  --soft: #e4edf4;
+  --violet: #2458b8;
+  --accent: #07767a;
+  --lilac: #dcebfa;
+  --green: #0d6b55;
+  --mint: #d3f0e6;
+  --blush: #fde4ea;
+  --rose: #c22550;
+  --danger: #a4163f;
+  --shadow: 0 3px 1px #14283e07, 0 10px 38px #2458b80a;
+  --color-primary: #2458b8;
+  --color-on-primary: #fff;
+
+  /* Liquid Glass: a bead of glacier ice. Cobalt pools in its lower rim, teal in its cast. */
+  --glass-body:
+    radial-gradient(120% 80% at 50% -18%, rgb(255 255 255 / 0.78), transparent 62%),
+    linear-gradient(rgb(246 251 255 / 0.86), rgb(214 231 250 / 0.76));
+  --glass-edge: rgb(255 255 255 / 0.8);
+  --glass-rim: inset 0 1.5px 1px rgb(255 255 255 / 0.92), inset 0 -1.5px 2.5px rgb(36 88 184 / 0.2);
+  --glass-rim-lifted: inset 0 2px 1.5px #fff;
+  --glass-contact: rgb(20 40 62 / 0.1);
+  --glass-shade: rgb(36 88 184 / 0.14);
+  --glass-shade-lifted: rgb(7 118 122 / 0.26);
+  --glass-glow: rgb(255 255 255 / 0.5);
+  --glass-glint: rgb(255 255 255 / 0.92);
+  --glass-well: color-mix(in srgb, var(--soft) 86%, transparent);
+  --glass-well-rim: inset 0 1.5px 3px rgb(20 40 62 / 0.1), inset 0 -1px 0 rgb(255 255 255 / 0.8);
+
+  /* Private to this theme: the pieces index.css hard-codes in the default indigo. */
+  --fjord-progress: linear-gradient(90deg, var(--violet), var(--accent) 50%, #17a884);
+  --fjord-btn-top: #3368c8;
+  --fjord-btn-edge: #1f4da3;
+  --fjord-btn-ledge: #1a4391;
+  --fjord-btn-glow: #2458b82e;
+  --fjord-btn-sheen: #ffffff40;
+  --fjord-primary-hover: #1a4391;
+}
+
+/* The video player's `.cinema` scope is always dark, whatever the page theme. */
+:root[data-palette='nordic-fjord'][data-theme='dark'],
+:root[data-palette='nordic-fjord'] .cinema {
+  --paper: #101e30;
+  --card: #1b3046;
+  --ink: #eef9ff;
+  --muted: #b4c6d8;
+  --edge: #34506b;
+  --soft: #243c55;
+  --violet: #62efd7;
+  --accent: #90bfff;
+  --lilac: #1d4a5a;
+  --green: #8fe8b4;
+  --mint: #1c4a44;
+  --blush: #542c44;
+  --rose: #ffa6bd;
+  --danger: var(--rose);
+  --shadow: 0 7px 36px #050c1633;
+  --color-primary: #62efd7;
+  --color-on-primary: #062a30;
+
+  /* Liquid Glass: frosted ice lit from within by the aurora. */
+  --glass-body:
+    radial-gradient(120% 80% at 50% -18%, rgb(214 246 255 / 0.2), transparent 62%),
+    linear-gradient(rgb(30 92 112 / 0.68), rgb(24 58 100 / 0.64));
+  --glass-edge: rgb(214 246 255 / 0.18);
+  --glass-rim: inset 0 1.5px 1px rgb(226 250 255 / 0.32), inset 0 -1.5px 2.5px rgb(4 10 20 / 0.5);
+  --glass-rim-lifted: inset 0 2px 1.5px rgb(226 250 255 / 0.5);
+  --glass-contact: rgb(4 10 20 / 0.42);
+  --glass-shade: rgb(4 10 20 / 0.38);
+  --glass-shade-lifted: rgb(98 239 215 / 0.3);
+  --glass-glow: rgb(98 239 215 / 0.14);
+  --glass-glint: rgb(214 246 255 / 0.36);
+  --glass-well: color-mix(in srgb, var(--soft) 86%, transparent);
+  --glass-well-rim: inset 0 1.5px 3px rgb(4 10 20 / 0.42), inset 0 -1px 0 rgb(214 246 255 / 0.07);
+
+  --fjord-progress: linear-gradient(90deg, var(--accent), var(--violet) 55%, var(--green));
+  --fjord-btn-top: #8df7e4;
+  --fjord-btn-edge: #3fcdb6;
+  --fjord-btn-ledge: #2a9f8e;
+  --fjord-btn-glow: #62efd726;
+  --fjord-btn-sheen: #ffffff73;
+  --fjord-primary-hover: #8df7e4;
+}
+
+/* Ambient wash: ice-blue shallows, a sea-pine shore and a band of cobalt sky. */
+:root[data-palette='nordic-fjord'] #root::before {
+  background:
+    radial-gradient(ellipse 44% 48% at 6% 43%, #d3e7fb 0%, transparent 97%),
+    radial-gradient(ellipse 40% 42% at 92% 53%, #cdefe6, transparent),
+    radial-gradient(ellipse 54% 50% at 69% 35%, #dbe3fc, transparent);
+  opacity: 0.8;
+}
+
+/* Night: the same three pools become a faint aurora over the water. */
+:root[data-palette='nordic-fjord'][data-theme='dark'] #root::before {
+  background:
+    radial-gradient(ellipse 44% 48% at 6% 43%, #3d8dff 0%, transparent 97%),
+    radial-gradient(ellipse 40% 42% at 92% 53%, #45e39f, transparent),
+    radial-gradient(ellipse 54% 50% at 69% 35%, #2fe0cd, transparent);
+  opacity: 0.12;
+}
+
+:root[data-palette='nordic-fjord'] .progress-fill {
+  background: var(--fjord-progress);
+}
+
+/* index.css paints these in literal indigo, so they are re-tinted here to stay legible. */
+:root[data-palette='nordic-fjord'] .btn-primary {
+  background: linear-gradient(var(--fjord-btn-top), var(--color-primary));
+  border-color: var(--fjord-btn-edge);
+  box-shadow:
+    inset 0 1px 0 var(--fjord-btn-sheen),
+    0 3px 0 var(--fjord-btn-ledge),
+    0 6px 14px var(--fjord-btn-glow);
+}
+
+@media (hover: hover) {
+  :root[data-palette='nordic-fjord'] .hover\:bg-\[\#4537b6\]:hover {
+    background-color: var(--fjord-primary-hover);
+  }
+}

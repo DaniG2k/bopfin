@@ -29,7 +29,9 @@ import { formatBytes, formatCount, formatDate, formatDay, formatRelative, plural
 import { useAsync, type AsyncState } from "../lib/hooks";
 import { useAudioEngine, useAudioPlayer } from "../context/AudioPlayerContext";
 import { useAuth } from "../context/AuthContext";
+import { useTheme, type Theme } from "../context/ThemeContext";
 import { useToast } from "../context/ToastContext";
+import { THEMES, type ThemePaletteId } from "../themes";
 import { BACKDROP_SCENES, SCENE_FIT, sceneSrc } from "../components/BackdropLayer";
 import { LibraryFields, libraryKindMeta } from "../components/LibraryFields";
 import { ErrorState, FormError, Modal, Pill, Segmented, Spinner, cx } from "../components/ui";
@@ -398,6 +400,95 @@ function mergeSettings({ setData }: SettingsState, patch: Partial<Settings>): vo
   setData((previous) => previous && { ...previous, ...patch });
 }
 
+const THEME_MODES: { id: Theme; label: string }[] = [
+  { id: "light", label: "Light" },
+  { id: "system", label: "System" },
+  { id: "dark", label: "Dark" },
+];
+
+function ThemePickerSection() {
+  const notify = useToast();
+  const { theme, setTheme, palette, setPalette, resolvedDark } = useTheme();
+
+  const pick = (id: ThemePaletteId, name: string) => {
+    if (id === palette) return;
+    setPalette(id);
+    notify(`Theme: ${name}`, "success");
+  };
+
+  return (
+    <Section
+      icon={Sparkles}
+      title="Color Theme"
+      description="Personalize Bopfin's palette and liquid glass surfaces. Every theme supports both Light and Dark mode."
+      action={<Segmented value={theme} onChange={(next) => setTheme(next as Theme)} options={THEME_MODES} label="Color mode" />}
+    >
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-label="Color theme">
+        {THEMES.map((item) => {
+          const selected = palette === item.id;
+          const activeSwatches = resolvedDark ? item.swatches.dark : item.swatches.light;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => pick(item.id as ThemePaletteId, item.name)}
+              className={cx(
+                "group flex flex-col rounded-2xl border p-2 text-left transition cursor-pointer active:scale-[.985]",
+                selected
+                  ? "border-accent bg-lilac ring-3 ring-accent/35"
+                  : "border-edge bg-soft hover:-translate-y-0.5 hover:border-accent hover:shadow-card",
+              )}
+            >
+              <span className="relative block aspect-[16/10] w-full overflow-hidden rounded-xl border border-edge bg-paper">
+                {item.preview ? (
+                  <img
+                    src={item.preview}
+                    alt=""
+                    loading="lazy"
+                    draggable={false}
+                    className="absolute inset-0 h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                  />
+                ) : (
+                  <span className="absolute inset-0 flex flex-col justify-between p-3" style={{ background: resolvedDark ? "#191922" : "#faf9f6" }}>
+                    <span className="absolute inset-0 opacity-85" style={{ background: PASTEL_WASH, opacity: resolvedDark ? 0.22 : 0.85 }} />
+                    <span className="relative flex items-center gap-1.5">
+                      <span className="h-4 w-14 rounded-full border border-white/60 bg-white/75 shadow-sm backdrop-blur-sm" />
+                      <span className="h-3.5 w-10 rounded-full bg-white/40" />
+                    </span>
+                    <span className="relative grid grid-cols-3 gap-2">
+                      <span className="h-12 rounded-lg border border-black/5 bg-white/85 shadow-sm" />
+                      <span className="h-12 rounded-lg border border-black/5 bg-white/85 shadow-sm" />
+                      <span className="h-12 rounded-lg border border-black/5 bg-white/85 shadow-sm" />
+                    </span>
+                  </span>
+                )}
+                {selected && <ActivePill busy={false} />}
+              </span>
+              <span className="flex items-start justify-between gap-2 px-1.5 pt-2.5 pb-1">
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-ink">{item.name}</span>
+                  <span className="block truncate text-xs text-muted">{item.tagline}</span>
+                </span>
+                <span className="flex shrink-0 items-center gap-1 pt-0.5" aria-hidden>
+                  {[activeSwatches.paper, activeSwatches.primary, activeSwatches.accent].map((hex, i) => (
+                    <span
+                      key={i}
+                      className="size-3.5 rounded-full border border-black/15 shadow-xs"
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </Section>
+  );
+}
+
 function AppearanceSection({ settings }: { settings: SettingsState }) {
   const notify = useToast();
   const { isAdmin, system, patchSystem, refreshSystem } = useAuth();
@@ -507,11 +598,13 @@ function AppearanceSection({ settings }: { settings: SettingsState }) {
   });
 
   return (
-    <Section
-      icon={Palette}
-      title="Appearance & Server Background"
-      description={isAdmin ? "The scene behind every page. Everyone who signs in to this server sees your choice." : "The scene behind every page, chosen by this server's admin."}
-    >
+    <div className="space-y-6">
+      <ThemePickerSection />
+      <Section
+        icon={Palette}
+        title="Server Background"
+        description={isAdmin ? "The scene behind every page. Everyone who signs in to this server sees your choice." : "The scene behind every page, chosen by this server's admin."}
+      >
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3" role={isAdmin ? "radiogroup" : "list"} aria-label="Server background">
         <BackdropCard {...cardProps("default", "Default Pastel")} caption="Bopfin's airy pastel wash">
           <span className="absolute inset-0 opacity-80 [[data-theme=dark]_&]:opacity-20" style={{ background: PASTEL_WASH }} />
@@ -620,7 +713,8 @@ function AppearanceSection({ settings }: { settings: SettingsState }) {
           onClose={() => setRemoving(false)}
         />
       )}
-    </Section>
+      </Section>
+    </div>
   );
 }
 

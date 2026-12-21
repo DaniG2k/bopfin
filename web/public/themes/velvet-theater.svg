@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200">
+<title>Velvet Theater</title>
+<defs>
+  <radialGradient id="sky" cy=".72" r=".68">
+    <stop stop-color="#fff8c4"/><stop offset=".14" stop-color="#ffbb62"/>
+    <stop offset=".38" stop-color="#c23834"/><stop offset=".69" stop-color="#5c1026"/>
+    <stop offset="1" stop-color="#170a15"/>
+  </radialGradient>
+  <linearGradient id="silk">
+    <stop stop-color="#44051b"/><stop offset=".25" stop-color="#cc1238"/>
+    <stop offset=".47" stop-color="#76031e"/><stop offset=".87" stop-color="#300216"/>
+    <stop offset="1" stop-color="#8d0a29"/>
+  </linearGradient>
+  <linearGradient id="glass" x2="0" y2="1">
+    <stop stop-color="#ffe6bd" stop-opacity=".4"/><stop offset=".45" stop-color="#ffcab2" stop-opacity=".15"/>
+    <stop offset="1" stop-color="#46101d" stop-opacity=".7"/>
+  </linearGradient>
+  <linearGradient id="fade" x2="0" y2="1">
+    <stop stop-color="#09070a" stop-opacity="0"/><stop offset="1" stop-color="#09070a"/>
+  </linearGradient>
+  <g id="wing" fill="url(#silk)">
+    <path d="M0 0H95Q80 62 32 96Q46 124 55 189H0"/>
+    <path d="M0 0H77Q65 54 25 96L42 190H0"/>
+    <path d="M0 0H55Q48 59 17 96L26 194H0"/>
+    <path d="M0 0H34Q30 61 8 96L12 194H0"/>
+    <path fill="none" stroke="#f5c17d" d="M95 0Q80 62 32 96Q16 95 0 85m0 4q15 9 33 10l3 13"/>
+    <path fill="#ffd592" d="M36 107l4 10h-6z"/>
+  </g>
+  <path id="star" d="M0-4 1-1 4 0 1 1 0 4-1 1-4 0-1-1Z"/>
+  <rect id="card" width="44" height="61" rx="5" stroke="#f5d197" stroke-opacity=".45"/>
+</defs>
+<path fill="#09070a" d="M0 0h320v200H0z"/>
+<path fill="url(#sky)" d="M0 0h320v113H0z"/>
+<g fill="#fff1bc">
+  <circle cx="160" cy="76" r="24"/>
+  <use href="#star" x="113" y="53"/><use href="#star" x="215" y="65"/>
+  <path d="M100 65h2v2h-2zm26-26h1v1h-1zm66 13h2v2h-2zm-65 22h1v1h-1zm81-30h1v1h-1z"/>
+</g>
+<path fill="#a92632" d="M28 102l58-34 39 24 15-7 39 10 42-23 73 40H28"/>
+<path fill="#521026" d="M30 90l45-9 50 21 78-13 18 5 46-21 19 41H30"/>
+<path fill="#09070a" d="M0 72Q69 84 100 102L161 86l13 2-8 4 18 12Q218 103 320 70V117H0"/>
+<circle cx="160" cy="71" r="2.2"/>
+<path d="M157 74l5-1 2 14h-8z"/>
+<path fill="#cf102d" d="M162 73q-7-2-12 2t-15 1q4 7 14 5t13-8"/>
+<use href="#wing"/><use href="#wing" transform="translate(320) scale(-1 1)"/>
+<path fill="url(#fade)" d="M0 112h320v77H0z"/>
+<path fill="#09070a" d="M0 189h320v11H0z"/>
+<rect x="94" y="12" width="132" height="24" rx="12" fill="url(#glass)" stroke="#f5d197" stroke-opacity=".65"/>
+<rect x="98" y="15" width="32" height="18" rx="9" fill="#f5d197"/>
+<path fill="#720f25" d="M108 23l6-5 6 5v6h-4v-4h-4v4h-4z"/>
+<g fill="none" stroke="#fff6e8" stroke-width="1.5" stroke-linejoin="round">
+  <path d="M140 22h12v7h-12zM140 22v-2l12-2v2zM176 27v-7l8-2v7"/>
+  <circle cx="205" cy="23" r="4"/><path d="M208 26l4 4"/>
+</g>
+<path fill="#fff6e8" d="M176 27a2.5 2 0 1 1-1-2zM184 25a2.5 2 0 1 1-1-2z"/>
+<g transform="translate(34 121)">
+  <use href="#card" fill="#faf0dd"/>
+  <circle cx="18" cy="21" r="12" fill="#cc183a"/>
+  <path fill="#29101b" d="M0 42l14-14 6 4 14-13 10 12v20H0z"/>
+  <path fill="#fff3dc" d="M3 47l30-21-18 17 13-3-17 10z"/>
+  <use href="#card" x="52" fill="#15202c"/>
+  <circle cx="74" cy="28" r="14" fill="#ce805c"/>
+  <ellipse cx="74" cy="28" rx="23" ry="5" fill="none" stroke="#ffdfa5" transform="rotate(-28 74 28)"/>
+  <use href="#star" x="61" y="10" fill="#fff"/>
+  <use href="#card" x="156" fill="#f5c47a"/>
+  <circle cx="184" cy="17" r="9" fill="#fff5dd"/>
+  <path fill="#c35c39" d="M156 37l17-24 18 24 9-8v22h-44"/>
+  <path fill="#4a1527" d="M156 46l17-33 6 23 9-10 12 19v6h-44"/>
+  <use href="#card" x="208" fill="#701434"/>
+  <path fill="#ffc9ad" d="M216 43V22a14 14 0 0 1 28 0v21"/>
+  <path fill="#210e23" d="M208 51v-5h6v-5h7v-5h6v-5h7v-5h7v-5h11v30"/>
+  <rect x="100" y="-8" width="52" height="73" rx="6" fill="url(#silk)" stroke="#ffda94" stroke-width="2"/>
+  <path fill="#f8bd71" d="M102-5l24 33-13-34 13 27 13-27-13 34 24-33-24 40-24 25 24-32 24 32-24-25z"/>
+  <circle cx="126" cy="28" r="14" fill="#fff1d6"/>
+  <path fill="#891533" d="M122 21l11 7-11 7z"/>
+</g>
+</svg>

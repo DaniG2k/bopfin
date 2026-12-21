@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200">
+<title>Emerald Lounge</title>
+<defs>
+  <radialGradient id="sky" cx=".5" cy=".29" r=".57" gradientTransform="translate(0 -.116) scale(1 1.4)">
+    <stop stop-color="#fffad2"/><stop offset=".14" stop-color="#ffd88d"/>
+    <stop offset=".34" stop-color="#acc7a2"/><stop offset=".68" stop-color="#38846d"/>
+    <stop offset="1" stop-color="#103e36"/>
+  </radialGradient>
+  <linearGradient id="pool" x2=".25" y2="1">
+    <stop stop-color="#4eb096"/><stop offset="1" stop-color="#082d27"/>
+  </linearGradient>
+  <linearGradient id="glass" x2=".3" y2="1">
+    <stop stop-color="#96d9b3" stop-opacity=".88"/><stop offset=".43" stop-color="#22735e" stop-opacity=".85"/>
+    <stop offset="1" stop-color="#083b32" stop-opacity=".95"/>
+  </linearGradient>
+  <linearGradient id="rim" x2=".45" y2="1">
+    <stop stop-color="#fff9d5"/><stop offset="1" stop-color="#86efc8" stop-opacity=".38"/>
+  </linearGradient>
+  <path id="sprig" d="M0 0Q4-66 59-116Q9-65 3 0M3-34Q-12-48-9-88Q9-69 3-34M6-42Q20-75 61-70Q40-66 6-42M15-62Q3-95 16-116Q25-85 15-62M21-70Q35-95 73-92Q43-83 21-70M31-87Q24-113 43-135Q43-110 31-87M42-98Q53-123 88-125Q78-110 42-98M1-12Q23-50 68-43Q31-36 1-12"/>
+</defs>
+<path fill="url(#sky)" d="M0 0h320v200H0z"/>
+<circle cx="160" cy="55" r="16" fill="#fffde2"/>
+<path fill="#568e74" opacity=".65" d="M0 73Q62 41 124 74T240 69T320 59V200H0Z"/>
+<path fill="#267860" d="M0 99Q58 53 142 90T267 81L320 64V200H0Z"/>
+<path fill="#145b4c" d="M0 92C71 169 171 55 246 93S303 114 320 106V200H0Z"/>
+<g fill="none">
+  <path stroke="#123f36" stroke-width="4" d="M47 160V100a113 113 0 0 1 226 0v60M13 133V0m294 0v133M0 53h57m206 0h57"/>
+  <path stroke="#264e3b" stroke-width="2" d="M85 149V95a75 75 0 0 1 150 0v54M160 20V0m-38 30L104 0m94 30 18-30M95 58 64 40m161 18 31-18M48 94h37m150 0h37"/>
+  <path stroke="#ecc987" opacity=".78" d="M51 140v-40a109 109 0 0 1 218 0v40M89 115V95a71 71 0 0 1 142 0v20"/>
+</g>
+<path fill="url(#pool)" d="M0 98Q74 155 165 117T320 115V200H0Z"/>
+<path fill="#0b4c41" d="M0 142C130 65 150 207 320 115V200H0Z"/>
+<path fill="#082c26" d="M0 151C134 241 221 90 320 153V200H0Z"/>
+<path fill="none" stroke="#e7c27b" opacity=".65" d="M0 130C113 83 157 221 320 122M0 164C132 227 242 87 320 164"/>
+<use href="#sprig" transform="translate(20 164) rotate(-5)" fill="#123f36"/>
+<use href="#sprig" transform="translate(301 155) scale(-1.1 1.2)" fill="#0e4536"/>
+<use href="#sprig" transform="translate(11 208) rotate(13)" fill="#42876a"/>
+<use href="#sprig" transform="translate(316 215) scale(-1 1) rotate(18)" fill="#387d61"/>
+<path fill="#061f1b" d="M0 200V89q27 27 24 78 3-52 34-73-5 44-30 79 28-38 62-36-16 21-55 43 30-16 76 4-40-3-57 16Zm320 0V64q-32 38-26 87-10-37-36-48 2 26 27 60-17-19-48-17 12 19 45 29-47-12-77 25Z"/>
+<path fill="none" stroke="#ffe3a3" stroke-linecap="round" stroke-width="2" d="M72 86h.1M52 115h.1M254 95h.1M277 57h.1M231 169h.1M125 177h.1"/>
+<rect x="88" y="79" width="144" height="76" rx="18" fill="url(#glass)" stroke="url(#rim)"/>
+<g stroke-linecap="round" fill="none" transform="translate(1 -2)">
+  <path stroke="#ffdf98" stroke-width="3" d="M104 102v4m5-7v10m5-7v4m5-7v10m5-15v20m5-24v28m5-21v14m5-12v10m5-14v18m5-12v6m5-8v10m5-16v22m5-19v16m5-11v6"/>
+  <path stroke="#d8ffe7" opacity=".65" stroke-width="3" d="M174 100v8m5-11v14m5-21v28m5-24v20m5-15v10m5-12v14m5-10v6m5-8v10m5-7v4"/>
+</g>
+<rect x="116" y="123" width="88" height="24" rx="12" fill="#07342c" fill-opacity=".68" stroke="#a9eac6" stroke-opacity=".4"/>
+<path fill="#fff0be" d="M156 128v14l11-7z"/>
+<path fill="#e2f8df" d="M139 131v8l-7-4zm-9 0h2v8h-2zm51 0v8l7-4zm9 0h-2v8h2z"/>
+</svg>

@@ -17,8 +17,14 @@ const flags = [
   ['--ffmpeg', 'FFMPEG', 'Encoder executable, default ffmpeg'],
   ['--ffprobe', 'FFPROBE', 'Media inspection executable, default ffprobe'],
   ['--transcode-idle-secs', 'TRANSCODE_IDLE_SECS', 'Stop idle video jobs after this many seconds, default 120'],
+  ['--online-metadata', 'ONLINE_METADATA', 'Override the saved setting for keyless lookups (true or false). Enabled by default. A configured TMDB key is independent.'],
   ['--tmdb-api-url', 'TMDB_API_URL', 'TMDB metadata API base URL'],
   ['--tmdb-image-url', 'TMDB_IMAGE_URL', 'TMDB artwork base URL'],
+  ['--tvmaze-api-url', 'TVMAZE_API_URL', 'TVMaze API base URL'],
+  ['--imdb-suggest-url', 'IMDB_SUGGEST_URL', 'IMDb suggestion service URL'],
+  ['--wikipedia-api-url', 'WIKIPEDIA_API_URL', 'Wikipedia API base URL'],
+  ['--anilist-api-url', 'ANILIST_API_URL', 'AniList API URL'],
+  ['--supporter-pubkey', 'SUPPORTER_PUBKEY', 'Test override for the built-in Ed25519 verification key (64 hexadecimal digits)'],
   ['--trusted-proxies', 'TRUSTED_PROXIES', 'Comma-separated proxy IPs or CIDRs trusted for X-Forwarded-For, default 127.0.0.0/8,::1'],
   ['Environment only', 'VAAPI_DEVICE', 'VA-API device, default /dev/dri/renderD128'],
 ];
@@ -28,7 +34,7 @@ export const api: Guide = {
   intro: 'Configure the server, sign in and connect your own tools to Bopfin.',
   sections: [
     { id: 'cli', title: 'Command line',
-      body: `<p>Run <code>bopfin serve</code> to start the server. Flags take precedence over their matching environment variables. A full bind address overrides the separate host and port.</p>
+      body: `<p>Run <code>bopfin serve</code> or just <code>bopfin</code> to start the server. Use <code>--help</code> for common options and <code>--version</code> for the installed version. Flags take precedence over their matching environment variables. A full bind address overrides the separate host and port.</p>
         ${command('bopfin serve --host 127.0.0.1 --port 8096 --data-dir ./bopfin-data')}
         <details><summary>CLI flags and BOPFIN_* environment variables</summary>
         ${flags.map(([flag, env, description]) => `<div class="flag"><code>${flag}</code><code>BOPFIN_${env}</code><p>${description}</p></div>`).join('')}
@@ -37,13 +43,18 @@ export const api: Guide = {
     { id: 'auth', title: 'Authentication',
       body: `<p>Requests use the <code>/api/v1</code> base path. Check server status without signing in.</p>${command(status)}
         <p>Send JSON with <code>username</code> and <code>password</code> to <code>POST /api/v1/auth/login</code>. Login and setup both return a user and token and set the <code>HttpOnly</code>, <code>SameSite=Lax</code> cookie <code>bopfin_session</code>.</p>
-        <p>Browsers send the cookie on same-origin requests. For scripts, store the token privately as <code>BOPFIN_TOKEN</code> and pass it in the Authorization header.</p>
+        <p>Browsers send the cookie on same-origin requests. For scripts, store the token privately in a shell variable such as <code>SESSION_TOKEN</code> and pass it in the Authorization header.</p>
         ${command(String.raw`curl -fsS http://127.0.0.1:8096/api/v1/auth/me \
-  -H "Authorization: Bearer $BOPFIN_TOKEN"`)}
-        <p>Routes below require authentication unless marked public. Replace placeholders like <code>:id</code> with real IDs. Responses use JSON except for media, artwork, playlists for HLS and subtitles. Errors include <code>error.code</code> and <code>error.message</code>. See the ${external(repo+'/blob/main/docs/API_CONTRACT.md','full API contract')} for payloads.</p>`,
+  -H "Authorization: Bearer $SESSION_TOKEN"`)}
+        <p>Routes below require authentication unless marked public. Replace placeholders like <code>:id</code> with real IDs. Most responses use JSON. A 204 has no body. Media, artwork, HLS playlists and subtitles use their own formats. Errors include <code>error.code</code> and <code>error.message</code>. See the ${external(repo+'/blob/main/docs/API_CONTRACT.md','full API contract')} for payloads.</p>`,
+    },
+    { id: 'proxy', title: 'Reverse proxies and browser requests',
+      body: `<p>The native server listens on all interfaces by default. The repository’s Compose file publishes only <code>127.0.0.1:8096</code>. Keep setup private and preserve the original <code>Host</code> header when proxying.</p>
+        <p>Sign-in throttling uses <code>X-Forwarded-For</code> only from a trusted proxy. Set <code>--trusted-proxies</code> or <code>BOPFIN_TRUSTED_PROXIES</code> to the proxy IPs or CIDRs as seen by Bopfin. The default trusts loopback only. In Docker, a host proxy may appear at a bridge address. An empty list trusts no proxies.</p>
+        <p>For cookie-authenticated changes, Bopfin checks <code>Sec-Fetch-Site</code>. If absent, it compares the authority in <code>Origin</code>, when supplied, with <code>Host</code>. A rejected request returns <code>403 csrf_rejected</code>. HTTP/1 request headers have a 10-second read timeout.</p>`,
     },
     endpoints('system', 'System & accounts', [
-      ['GET', '/system/status', 'Public · Version, setup state, counts, hardware detection, background_preset and background_url'],
+      ['GET', '/system/status', 'Public · Version, setup state, counts, hardware, background_preset, background_url and supporter_tier (individual, server or null). Supporter names stay private to admins.'],
       ['GET', '/system/backdrop', 'Public · Active custom uploaded backdrop image (JPEG, PNG or WebP) when background_preset is custom, with ?v= cache busting and ETag'],
       ['POST', '/setup', 'Public once · Create the first admin and libraries. Returns 409 after setup.'],
       ['POST', '/auth/login', 'Public · Create a session'],
@@ -55,9 +66,12 @@ export const api: Guide = {
     endpoints('libraries', 'Libraries & settings', [
       ['GET POST', '/libraries', 'List libraries or create one as admin'],
       ['DELETE', '/libraries/:id', 'Admin · Remove a library'],
-      ['POST', '/libraries/scan', 'Admin · Scan one library or pass a null library_id for all'],
+      ['POST', '/libraries/scan', 'Admin · Set library_id for one library. Omit it or send null for all. Send <code>{"refresh_metadata": true}</code> to retry online lookups, including previously checked titles. Returns 202.'],
       ['GET', '/libraries/scan/status', 'Read scan counts, progress and last error'],
-      ['GET PATCH', '/settings', 'Admin · Read or update server, transcoding and backdrop settings (background_preset: default | ridge | signal | dunes | tides | afterglow | custom, background_url, has_custom_background, custom_background_url)'],
+      ['GET', '/settings', 'Admin · Read online_metadata, tmdb_api_key_set, background_preset, background_url, has_custom_background and custom_background_url. The supporter field is null or an object with tier, name and issued_at. The TMDB and Supporter Keys stay on the server.'],
+      ['PATCH', '/settings', 'Admin · Update server_name, online_metadata, tmdb_api_key, transcode_hw_accel, max_transcode_jobs or background_preset (default, ridge, signal, dunes, tides, afterglow or custom). See <a href="/settings">Server settings</a>.'],
+      ['PUT', '/settings/supporter', 'Admin · Send <code>{"key": "BOPFIN-SUP-…"}</code> for offline Ed25519 verification. Returns the supporter object under <code>supporter</code> or 400 invalid_supporter_key.'],
+      ['DELETE', '/settings/supporter', 'Admin · Remove the stored key and badge. Returns 204. All features remain available.'],
       ['GET', '/settings/backdrop', 'Admin · Preview the stored custom backdrop image even while another preset is active'],
       ['PUT', '/settings/backdrop', 'Admin · Upload a raw JPEG, PNG or WebP backdrop up to 8 MiB and switch background_preset to custom'],
       ['DELETE', '/settings/backdrop', 'Admin · Remove the custom backdrop (resets background_preset to default only when custom is active)'],
@@ -74,7 +88,7 @@ export const api: Guide = {
     ]),
     endpoints('streams', 'Streaming & subtitles', [
       ['GET', '/stream/video/:id', 'Direct Play with byte ranges and HTTP 206'],
-      ['POST', '/stream/hls/:id/start', 'Set quality, audio_track and start_sec. Returns session_id and playlist_url.'],
+      ['POST', '/stream/hls/:id/start', 'Set quality, audio_track and start_sec. Returns session_id, playlist_url, mode and hw_accel.'],
       ['GET', '/stream/hls/:session_id/index.m3u8', 'HLS playlist'],
       ['GET', '/stream/hls/:session_id/:segment', 'HLS media segment'],
       ['DELETE', '/stream/hls/:session_id', 'Stop the stream'],

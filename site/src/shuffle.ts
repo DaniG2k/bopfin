@@ -7,7 +7,7 @@
  * a random phase and a little jitter, so artists spread over the whole deck.
  */
 
-export type ShuffleMode = 'smart' | 'uniform' | 'jellyfin';
+export type ShuffleMode = 'smart' | 'uniform' | 'page';
 
 export const LIBRARY_SIZE = 25_000;
 export const BUCKET_COUNT = 100;
@@ -340,7 +340,7 @@ function pageOnlyDeck(rand: Rand): Uint32Array {
 const DECKS: Record<ShuffleMode, (rand: Rand) => Uint32Array> = {
   smart: smartDeck,
   uniform: uniformDeck,
-  jellyfin: pageOnlyDeck,
+  page: pageOnlyDeck,
 };
 
 function freshSeed(): number {

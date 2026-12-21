@@ -1,6 +1,17 @@
 import { esc } from './lib/dom';
 import { icons } from './icons';
 
+export function breeze(): string {
+  return `<svg class="breeze" viewBox="0 0 1500 430" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="wind"><stop stop-color="#ffa1af"/><stop offset=".34" stop-color="#ba92fb"/><stop offset=".65" stop-color="#9884ff"/><stop offset="1" stop-color="#56ceb4"/></linearGradient></defs>
+    <g stroke="url(#wind)" fill="none">${Array.from(
+      { length: 11 },
+      (_, i) =>
+        `<path d="M-30 ${94 + i * 13} C270 ${84 - i * 11} 248 ${379 + i * 3} 520 362 S892 300 993 341 S1343 ${-24 + i * 18} 1530 ${157 - i * 11}"/>`,
+    ).join('')}</g>
+  </svg>`;
+}
+
 export function commandLine(command: string): string {
   return `<div class="cmd">
     ${icons.terminal}

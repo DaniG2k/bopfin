@@ -1,0 +1,102 @@
+/*
+ * Kyoto Sunset — vermilion on sunlit washi paper by day, paper lanterns over smoked cedar by night.
+ *
+ * Token names mirror index.css one for one, so `--violet` and `--lilac` keep their names here even
+ * though they carry vermilion and a peach-blossom wash. Every text/surface pair below clears
+ * WCAG AA (4.5:1); `--accent` is a non-text colour (focus rings, borders) and clears 3:1.
+ */
+
+:root[data-palette='kyoto-sunset'] {
+  --paper: #faf1e2;
+  --card: #fffaf0;
+  --ink: #37221e;
+  --muted: #6c5548;
+  --edge: #e8d8c0;
+  --soft: #f3e7d3;
+  --violet: #a63519;
+  --accent: #d65e32;
+  --lilac: #fde4d2;
+  --green: #4a6429;
+  --mint: #e4ecce;
+  --blush: #fbdddd;
+  --rose: #b8283f;
+  --danger: #a01238;
+  --shadow: 0 3px 1px #5c2e1408, 0 10px 38px #5c2e140a;
+  --color-primary: #b43e24;
+  --color-on-primary: #fffaf0;
+  /* Where the progress gradient lands: the last gold of the sun. */
+  --kyoto-gold: #eba63c;
+  /* Liquid Glass: a droplet of warm amber resin on paper. */
+  --glass-body:
+    radial-gradient(120% 80% at 50% -18%, rgb(255 253 246 / 0.72), transparent 62%),
+    linear-gradient(rgb(255 246 234 / 0.84), rgb(253 222 196 / 0.74));
+  --glass-edge: rgb(255 252 244 / 0.78);
+  --glass-rim: inset 0 1.5px 1px rgb(255 253 246 / 0.9), inset 0 -1.5px 2.5px rgb(214 94 50 / 0.22);
+  --glass-rim-lifted: inset 0 2px 1.5px #fffdf6;
+  --glass-contact: rgb(74 38 20 / 0.1);
+  --glass-shade: rgb(180 62 36 / 0.14);
+  --glass-shade-lifted: rgb(180 62 36 / 0.28);
+  --glass-glow: rgb(255 250 238 / 0.45);
+  --glass-glint: rgb(255 252 242 / 0.9);
+  --glass-well: color-mix(in srgb, var(--soft) 86%, transparent);
+  --glass-well-rim: inset 0 1.5px 3px rgb(74 38 20 / 0.09), inset 0 -1px 0 rgb(255 252 244 / 0.75);
+}
+
+/* `.cinema` is always dark, so the player keeps the lantern palette even on the light theme. */
+:root[data-palette='kyoto-sunset'][data-theme='dark'],
+:root[data-palette='kyoto-sunset'] .cinema {
+  --paper: #201816;
+  --card: #302320;
+  --ink: #fff0da;
+  --muted: #d3bda8;
+  --edge: #4f3b33;
+  --soft: #3b2b26;
+  --violet: #ff9f82;
+  --accent: #ffc183;
+  --lilac: #572f22;
+  --green: #bcd88f;
+  --mint: #344126;
+  --blush: #592830;
+  --rose: #ffa0ab;
+  --danger: var(--rose);
+  --shadow: 0 7px 36px #0c06042e;
+  --color-primary: #ff9475;
+  --color-on-primary: #2d130a;
+  --kyoto-gold: #ffe2a8;
+  /* Liquid Glass: paper lit from behind, a lantern pane with amber light pooling at the top. */
+  --glass-body:
+    radial-gradient(120% 80% at 50% -18%, rgb(255 214 150 / 0.26), transparent 62%),
+    linear-gradient(rgb(126 61 32 / 0.68), rgb(100 47 27 / 0.64));
+  --glass-edge: rgb(255 222 178 / 0.2);
+  --glass-rim: inset 0 1.5px 1px rgb(255 232 196 / 0.32), inset 0 -1.5px 2.5px rgb(12 6 4 / 0.5);
+  --glass-rim-lifted: inset 0 2px 1.5px rgb(255 236 204 / 0.52);
+  --glass-contact: rgb(12 6 4 / 0.4);
+  --glass-shade: rgb(12 6 4 / 0.36);
+  --glass-shade-lifted: rgb(255 132 84 / 0.32);
+  --glass-glow: rgb(255 193 131 / 0.2);
+  --glass-glint: rgb(255 228 190 / 0.34);
+  --glass-well: color-mix(in srgb, var(--soft) 86%, transparent);
+  --glass-well-rim: inset 0 1.5px 3px rgb(12 6 4 / 0.4), inset 0 -1px 0 rgb(255 226 190 / 0.06);
+}
+
+/* Ambient wash: peach blossom low on the left, matcha on the right, the low sun high between. */
+:root[data-palette='kyoto-sunset'] #root::before {
+  background:
+    radial-gradient(ellipse 44% 48% at 6% 43%, #fbd5bd 0%, transparent 97%),
+    radial-gradient(ellipse 40% 42% at 92% 53%, #dfe8c4, transparent),
+    radial-gradient(ellipse 54% 50% at 69% 35%, #fde3ad, transparent);
+  opacity: 0.72;
+}
+/* After dark the same three lights become lanterns: ember, moss and amber against the cedar. */
+:root[data-palette='kyoto-sunset'][data-theme='dark'] #root::before {
+  background:
+    radial-gradient(ellipse 44% 48% at 6% 43%, #c5521f 0%, transparent 97%),
+    radial-gradient(ellipse 40% 42% at 92% 53%, #5f6d30, transparent),
+    radial-gradient(ellipse 54% 50% at 69% 35%, #d9982b, transparent);
+  opacity: 0.16;
+}
+
+/* Sunset on the horizon: vermilion through apricot into gold. */
+:root[data-palette='kyoto-sunset'] .progress-fill {
+  background: linear-gradient(90deg, var(--violet), var(--accent) 50%, var(--kyoto-gold));
+}
