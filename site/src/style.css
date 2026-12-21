@@ -1510,6 +1510,11 @@ button.track:hover {
 [data-race-card='5'] [data-lane='0'] .bar-fill { --target: 100%; --dur: 880ms; }
 [data-race-card='5'] [data-lane='1'] .bar-fill { --target: 18%; --dur: 1400ms; }
 [data-race-card='5'] [data-lane='2'] .bar-fill { --target: 4%; --dur: 1650ms; }
+.race-card.resetting .bar-fill,
+.race-card.resetting .runner,
+.race-card.resetting .lead-dot {
+  transition: none !important;
+}
 .race-card.racing .bar-fill {
   width: var(--target);
   min-width: 18px;

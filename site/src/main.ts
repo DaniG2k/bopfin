@@ -93,15 +93,21 @@ function animateCardRace(card: HTMLElement): void {
   const stat = BENCHMARKS[idx];
   if (!stat) return;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  card.classList.add('resetting');
   card.classList.remove('racing', 'finished');
-  // Force reflow so replaying restarts the CSS transition cleanly
+  // Snap bars immediately back to 0% with transitions disabled before restarting the race.
   void card.offsetWidth;
   if (reduced) {
+    card.classList.remove('resetting');
     card.classList.add('racing', 'finished');
     return;
   }
   scheduleRaceFrame(() => {
-    card.classList.add('racing');
+    card.classList.remove('resetting');
+    void card.offsetWidth;
+    scheduleRaceFrame(() => {
+      card.classList.add('racing');
+    });
   });
   stat.counter.forEach((cfg, laneIdx) => {
     const out = qs(`[data-counter="${idx}-${laneIdx}"]`, card);
