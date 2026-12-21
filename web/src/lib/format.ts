@@ -54,6 +54,11 @@ export function formatDate(iso: string | null): string {
   return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
+/** A calendar day (`YYYY-MM-DD`) as the same day wherever the browser is. */
+export function formatDay(day: string): string {
+  return formatDate(/^\d{4}-\d{2}-\d{2}$/.test(day) ? `${day}T00:00:00` : day);
+}
+
 export function formatRelative(iso: string | null): string {
   if (!iso) return "never";
   const then = new Date(iso).getTime();

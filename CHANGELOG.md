@@ -12,6 +12,9 @@ All notable changes to **Bopfin Media Server** are recorded here. The format fol
 - Customizable server backgrounds in Settings → Appearance: five bundled pastel presets (`ridge`, `signal`, `dunes`, `tides`, `afterglow`) plus admin-only custom JPEG/PNG/WebP uploads (up to 8 MiB, streamed with ETag and sandbox CSP).
 - Configurable `--trusted-proxies` / `BOPFIN_TRUSTED_PROXIES` CIDR allowlist for `X-Forwarded-For` behind Docker and reverse proxies.
 - Zero-config online movie & TV artwork and metadata enrichment (TVMaze, IMDb, Wikipedia, AniList with optional TMDB priority), smarter FFmpeg `thumbnail=n=48` `-q:v 2` fallback frames, `online_metadata` Settings switch, and one-click **Refresh posters & metadata**.
+- Offline Ed25519 **Bopfin Supporter Keys** (`PUT`/`DELETE /api/v1/settings/supporter`, `bopfin-keygen` CLI, and quiet Settings → Support UI with zero feature gating).
+- New 3D-derived swimming Great White shark SVG logo synced across `bopfin.com`, `docs.bopfin.com`, and the embedded web UI.
+- Real measured 3-way benchmarks (Bopfin vs Emby 4.10 vs Jellyfin on AMD Ryzen 5 PRO 6650H) and workspace-synced `v0.1.0` version badges on `bopfin.com` and `docs.bopfin.com`.
 
 ### Security
 - Added `Sec-Fetch-Site` / `Origin` CSRF checks on cookie-authenticated mutations.

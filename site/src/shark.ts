@@ -1,73 +1,306 @@
 /**
- * Bopfin's leaping shark, drawn on a 512-unit grid. The head stays rigid and the
- * tail swings in depth. Only SVG path data and transforms change during a stroke.
+ * Bopfin's shark on a 512-unit grid: a great white climbing up and to the right, seen from above
+ * its right flank. A small 3D model (spine, ribs, fin outlines) is projected flat for every frame,
+ * so the swim is the real stroke seen from this angle, and the resting mark is that same model
+ * with no wave in it.
  */
 
-// The stationary contour runs from the dorsal fin around the snout to the jaw.
-const HEAD =
-  'C156.1 77.2 144.2 53.7 127.1 36.7C122.7 32.3 117.5 28.9 113.1 24.6C112.9 24.4 113 23.9 112.8 23.7C140.6 11.7 178.9 20.3 205.6 32.2C218.3 37.9 229.9 45.3 241.6 52.6C253.6 49.9 265.5 45.8 277.6 43.3C315.8 35.3 355.6 32.4 394.6 35.7C408.1 36.8 421.3 38.4 434.4 41.8C439.2 43 445.8 44 449.4 48C452.7 51.9 451 58.1 449.4 62.3C445.1 73.4 438.7 83.7 431.4 93.1C406.9 124.7 372.4 147.5 336.6 164.4C329.7 167.7 322.5 171.3 315.3 173.1C315.3 172.8 314.9 172.6 314.9 172.3C315.1 169.1 317.1 160.7 317.8 157.3C321.9 155.1 326.2 153.6 330.5 151.8C337.2 149.1 343.9 145.9 350.4 142.7C380 128.4 411.7 106.5 430.5 79.2C432.8 75.8 435.9 72.2 437.6 68.4C437.7 68.1 437.3 67.8 437.4 67.5C412.2 86.7 385 101.2 355.4 112.7';
+const TAU = Math.PI * 2;
+const DEG = Math.PI / 180;
 
-const BELLY =
-  'C348.2 115.5 340.7 117.7 333.5 120.3C328.2 122.2 322.9 124.2 317.6 125.9C257.5 144 201 153.1 153.7 199';
+type Flat = readonly [number, number];
+/** A point of the model in body lengths: [s from the snout towards the tail, dorsal, right]. */
+type Solid = readonly [number, number, number];
 
-const STRIPE =
-  'M262.6 194.1C256.6 194.9 250.3 195.4 244.3 196.5C239.5 197.4 234.8 199.4 230.1 200.9C196.9 211.4 163.3 228.1 141.5 256.2C134.7 265.1 129.3 275.2 125.2 285.6C123.8 289.1 123.2 293.1 121.8 296.5C121.7 296.7 121.2 296.6 121.1 296.8C121.1 296.6 120.5 296.5 120.5 296.3C120.4 293.7 121.3 290.9 121.7 288.4C123.1 280 125.3 272.2 128.7 264.3C147 222.2 190.6 197 232.5 183.3C240.4 180.7 248.5 178.6 256.5 176.2C258.6 182.2 260.6 188.2 262.6 194.1Z';
+// ── The view ────────────────────────────────────────────────────────────────────────────────────
 
-/** Pectoral fin. Everything above the armpit sits inside the body, so sweeping it never opens a gap. */
-export const FIN =
-  'M312.2 104.9C311.5 115.6 311.1 126.2 310.2 136.9C310 140.2 310.2 143.6 309.9 146.8C306.2 181 296.5 216.2 271.4 241.1C264.4 248.1 255.9 255 247 258.4C247.6 253.6 249 249 249.8 244.3C250.2 241.9 250.1 239.3 250.4 236.9C253.4 210.1 248 195.4 237 171.6C237.1 170.9 236.9 170 237.1 169.2C239.2 159.5 248.8 150.7 255.9 144.6C261.4 139.9 266.6 134.7 272 129.7C277.4 121.7 297.1 96.2 308.7 101.6C310.4 102.4 311 103.6 312.2 104.9Z';
+/** Climb of the swim axis across the page, and how far the back is rolled away from the eye. */
+const HEADING = 30.6 * DEG;
+const ROLL = 48 * DEG;
+/** Grid units per body length, and where the shoulder (the still point of the spine) sits. */
+const SCALE = 505;
+const SHOULDER: Flat = [331, 206];
 
-const tenth = (v: number): number => Math.round(v * 10) / 10;
-const point = (x: number, y: number): string => `${tenth(x)} ${tenth(y)}`;
+const COS_H = Math.cos(HEADING);
+const SIN_H = Math.sin(HEADING);
+const COS_R = Math.cos(ROLL);
+const SIN_R = Math.sin(ROLL);
 
-/** Draw the outline and its shadow from the same belly and tail base. */
-function silhouette(swing: number, width: number, trail: number) {
-  // The peduncle travels sideways. Moving only the rear handle and endpoint of
-  // one convex cubic straightens the back without introducing an inflection.
-  const stock = (x: number, y: number, weight = 1) => point(x - 38 * swing * weight, y + 7 * swing * weight);
-  const back = `C${stock(45, 290, 0.16)} 50 176 147 101.2`;
-  const belly = `${BELLY}C110 242 ${stock(96, 304, 0.18)} ${stock(125, 362)}`;
-
-  // Project the crescent about its leading edge. Both lobes keep their height
-  // as the fin turns edge-on, with the greatest delay at the swept tips.
-  const tail = (x: number, y: number, lag: number) => stock(105 + (x - 105) * width + trail * lag, y);
-  const tip = tail(11, 264, 1);
-  const upper = `M${tip}C${tail(59, 299, 0.62)} ${tail(63, 368, 0.25)} ${stock(105, 388)}`;
-  const lower =
-    `C${stock(136 - 11 * swing, 384)} ${stock(123, 400)} ${stock(132, 404)}` +
-    `C${tail(116, 444, 0.25)} ${tail(82, 482, 0.7)} ${tail(44, 490, 1)}` +
-    `C${tail(69, 452, 0.67)} ${tail(92, 415, 0.2)} ${tail(66, 381, 0.15)}` +
-    `C${tail(45, 350, 0.3)} ${tail(17, 301, 0.75)} ${tip}Z`;
-
-  const body = upper + back + HEAD + belly + lower + STRIPE;
-  const shade =
-    `M355.4 112.7${belly}C${stock(135 - 10 * swing, 382)} ${stock(119, 395)} ${stock(105, 403)}` +
-    `C${stock(115, 380)} ${stock(101, 353, 0.55)} ${stock(94.2, 321.4, 0.33)}` +
-    `C${stock(82.7, 279.5, 0.05)} 90.8 235.2 113.5 198.5` +
-    'C136.7 160.9 173.2 133.1 212 113C220.7 108.5 229.6 104 238.9 100.6C253.3 95.1 268.7 91.9 283.6 87.8C301 83 318.1 77.4 335 71.2C340.6 85.5 346.1 99.8 355.4 112.7Z';
-  return { body, shade };
+/** Flatten a point given as distance ahead of the shoulder, dorsal and right offsets. */
+function flatten(ahead: number, dorsal: number, right: number): Flat {
+  const across = dorsal * SIN_R - right * COS_R;
+  return [
+    SHOULDER[0] + SCALE * (ahead * COS_H - across * SIN_H),
+    SHOULDER[1] - SCALE * (ahead * SIN_H + across * COS_H),
+  ];
 }
 
-export const { body: BODY, shade: SHADE } = silhouette(0, 1, 0);
+// ── Anatomy (Carcharodon carcharias) ────────────────────────────────────────────────────────────
 
-/** Shoulder joint the pectoral fin turns about. */
-const SHOULDER: readonly [number, number] = [284, 127];
+/** Body cross-sections: [s, back, belly, half-width]. The tail cone closes at BODY_END. */
+const RIBS: readonly (readonly [number, number, number, number])[] = [
+  [0.035, 0.0142, 0.0113, 0.0162],
+  [0.07, 0.0269, 0.0219, 0.0312],
+  [0.115, 0.043, 0.0389, 0.0466],
+  [0.17, 0.0607, 0.0587, 0.0604],
+  [0.235, 0.0782, 0.077, 0.0709],
+  [0.305, 0.0897, 0.0879, 0.0752],
+  [0.38, 0.0932, 0.0901, 0.0741],
+  [0.455, 0.0892, 0.0842, 0.0676],
+  [0.53, 0.0795, 0.0715, 0.0577],
+  [0.605, 0.0652, 0.0556, 0.046],
+  [0.675, 0.0504, 0.0408, 0.0356],
+  [0.74, 0.0369, 0.0291, 0.0279],
+  [0.795, 0.0265, 0.0209, 0.0245],
+  [0.84, 0.0196, 0.0155, 0.0231],
+  [0.875, 0.0127, 0.0099, 0.0141],
+];
+const BODY_END = 0.905;
+/** Superellipse exponents: a round back over a flattened belly. */
+const ROUND_BACK = 2;
+const FLAT_BELLY = 2.5;
 
-/** Current streaks, drawn in the direction of the wake. */
+/**
+ * Fin outlines as two cubic Béziers, root → tip along the leading edge and back along the
+ * trailing edge. `root` buries the base in the body; `hinge` is where a rigid fin rides the spine.
+ * The dorsal fin and the tail are drawn larger than life so they still read at navbar size.
+ */
+interface Fin {
+  edge: readonly Solid[];
+  root: Solid;
+  hinge?: number;
+}
+const DORSAL: Fin = {
+  edge: [[0.3394, 0.0915, 0], [0.3759, 0.1667, 0], [0.4258, 0.2419, 0], [0.4744, 0.2659, 0], [0.4758, 0.1979, 0], [0.4841, 0.129, 0], [0.5136, 0.0979, 0]],
+  root: [0, -0.024, 0],
+  hinge: 0.4265,
+};
+const PECTORAL: Fin = {
+  edge: [[0.246, -0.0545, 0.0602], [0.265, -0.088, 0.1216], [0.31, -0.1226, 0.1848], [0.373, -0.1465, 0.2287], [0.346, -0.113, 0.1672], [0.34, -0.0785, 0.104], [0.354, -0.0545, 0.0602]],
+  root: [0, 0.0144, -0.0263],
+  hinge: 0.2875,
+};
+/** The heterocercal tail: a tall upper lobe carrying the spine, a shorter lower lobe. */
+const TAIL_UPPER: Fin = {
+  edge: [[0.8157, 0.014, 0], [0.862, 0.0678, 0], [0.9158, 0.139, 0], [1.022, 0.189, 0], [0.9745, 0.114, 0], [0.9245, 0.049, 0], [0.912, 0.004, 0]],
+  root: [0, -0.014, 0],
+};
+const TAIL_LOWER: Fin = {
+  edge: [[0.822, -0.0135, 0], [0.8545, -0.0535, 0], [0.8882, -0.111, 0], [0.9557, -0.1535, 0], [0.9345, -0.096, 0], [0.9145, -0.0435, 0], [0.912, 0.004, 0]],
+  root: [0, 0.014, 0],
+};
+/** The lower lobe's shadow stops at the body, so it cannot spill onto the upper lobe. */
+const TAIL_SHADOW: Fin = { ...TAIL_LOWER, root: [0, 0, 0] };
+/** The pectoral fin turns about its shoulder joint, around the normal of its own blade. */
+const FIN_JOINT: Solid = [0.286, -0.0545, 0.0602];
+const FIN_NORMAL: Solid = [0, 0.8776, 0.4794];
+
+// ── Kinematics: a lateral wave travelling tailward down a stiff body ────────────────────────────
+
+const WAVELENGTH = 1.05;
+const HEAD_YAW = 0.011;
+const TRUNK_SWAY = 0.0022;
+/** 0.095 body lengths in life, drawn 1.3× so the wag still reads at navbar size. */
+const TAIL_SWEEP = 0.095 * 1.3;
+const TAIL_FROM = 0.46;
+const TAIL_POWER = 2.2;
+/** The tail fin hinges at the end of the peduncle as a stiff blade whose lobe tips trail behind. */
+const BLADE_BASE = 0.86;
+const BLADE_FLEX = 0.22;
+const TIP_LAG = 0.035;
+/** The point of the spine that stays on the swim axis, and how finely the spine is measured. */
+const STILL = 0.38;
+const STEPS = 24;
+
+const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+const ease = (lo: number, hi: number, v: number): number => {
+  const t = clamp((v - lo) / (hi - lo), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+
+/** Sideways offset of the spine at s, towards the shark's right. `beat` is in cycles. */
+function wave(s: number, beat: number, gain: number): number {
+  const reach = TRUNK_SWAY + HEAD_YAW * (1 - ease(0, 0.26, s)) + TAIL_SWEEP * clamp((s - TAIL_FROM) / (1 - TAIL_FROM), 0, 1) ** TAIL_POWER;
+  return gain * reach * Math.sin(TAU * (s / WAVELENGTH - beat));
+}
+const lean = (s: number, beat: number, gain: number): number =>
+  clamp((wave(s + 1e-3, beat, gain) - wave(s - 1e-3, beat, gain)) / 2e-3, -0.9, 0.9);
+/** Past the peduncle the spine stops bending: points take the frame of a station on the blade. */
+const bladeStation = (s: number): number => (s > BLADE_BASE ? BLADE_BASE + (s - BLADE_BASE) * BLADE_FLEX : s);
+/** How far a point of the tail trails the hinge (0–1), growing with its distance from the spine. */
+const trailing = (dorsal: number): number => clamp(Math.abs(dorsal) / 0.15, 0, 1) ** 1.4;
+
+/** One moment of the stroke: places model points on the page for that instant. */
+interface Stroke {
+  /** Flatten a model point. A rigid fin passes its `hinge`; `trail` (0–1) lets the tail tips lag. */
+  place(point: Solid, hinge?: number, trail?: number): Flat;
+  /** The two points of a rib that land on the outline: [back edge, belly edge]. */
+  rim(rib: (typeof RIBS)[number]): [Flat, Flat];
+}
+
+function strokeAt(beat: number, gain: number): Stroke {
+  // Distance ahead of the shoulder at evenly spaced stations: the spine keeps its length as it bends.
+  const run = Array.from({ length: STEPS + 1 }, (_, i) => Math.sqrt(1 - lean(i / STEPS, beat, gain) ** 2));
+  let total = 0;
+  const along = run.map((r, i) => (i ? (total += (r + run[i - 1]) / (2 * STEPS)) : 0));
+  const ahead = (s: number): number => {
+    const at = clamp(s, 0, 1) * STEPS;
+    const i = Math.min(STEPS - 1, Math.floor(at));
+    return along[i] + (along[i + 1] - along[i]) * (at - i);
+  };
+  const origin = ahead(STILL);
+
+  /** Lateral position of the spine, or of the tail blade beyond it, at s. */
+  const sweep = (s: number, when: number): number => {
+    const on = bladeStation(s);
+    return wave(on, when, gain) + lean(on, when, gain) * (s - on);
+  };
+
+  const place: Stroke['place'] = ([s, dorsal, right], hinge, trail = 0) => {
+    const on = hinge ?? bladeStation(s);
+    const slope = lean(on, beat, gain);
+    const cos = Math.sqrt(1 - slope * slope);
+    const back = s - on;
+    const side = right + (trail ? sweep(s, beat - TIP_LAG * trail) - sweep(s, beat) : 0);
+    return flatten(origin - ahead(on) - cos * back + slope * side, dorsal, wave(on, beat, gain) + slope * back + cos * side);
+  };
+
+  const rim: Stroke['rim'] = ([s, back, belly, half]) => {
+    const slope = lean(s, beat, gain);
+    const cos = Math.sqrt(1 - slope * slope);
+    // Across the drawn axis a rib shows `up` of its height and `out` of its half-width.
+    const tilt = Math.hypot(cos, slope * COS_R);
+    const [up, out] = [(cos / tilt) * SIN_R, COS_R / tilt];
+    // The outermost point of a superellipse half; the back edge lies on the far (left) flank.
+    const edge = (side: 1 | -1): Flat => {
+      const [height, power] = side > 0 ? [back, ROUND_BACK] : [belly, FLAT_BELLY];
+      const [a, b] = [up * height, out * half];
+      const q = power / (power - 1);
+      const norm = (a ** q + b ** q) ** (1 / power);
+      return place([s, (side * height * a ** (q - 1)) / norm, (-side * half * b ** (q - 1)) / norm]);
+    };
+    return [edge(1), edge(-1)];
+  };
+
+  return { place, rim };
+}
+
+// ── Drawing ─────────────────────────────────────────────────────────────────────────────────────
+
+const mix = (a: Flat, b: Flat, t: number): Flat => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+
+/**
+ * A smooth open curve through `pts` (Catmull–Rom over chord length) as a chain of cubic Béziers:
+ * [point, handle, handle, point, …].
+ */
+function through(pts: readonly Flat[]): Flat[] {
+  const last = pts.length - 1;
+  const at = (i: number): Flat => pts[clamp(i, 0, last)];
+  const gap = (i: number): number => Math.hypot(at(i + 1)[0] - at(i)[0], at(i + 1)[1] - at(i)[1]) || 1e-6;
+  const slope = (i: number): Flat => {
+    const span = (i > 0 ? gap(i - 1) : 0) + (i < last ? gap(i) : 0);
+    return [(at(i + 1)[0] - at(i - 1)[0]) / span, (at(i + 1)[1] - at(i - 1)[1]) / span];
+  };
+  const chain: Flat[] = [pts[0]];
+  for (let i = 0; i < last; i++) {
+    const [a, b, ma, mb, third] = [at(i), at(i + 1), slope(i), slope(i + 1), gap(i) / 3];
+    chain.push([a[0] + ma[0] * third, a[1] + ma[1] * third], [b[0] - mb[0] * third, b[1] - mb[1] * third], b);
+  }
+  return chain;
+}
+
+/** A straight side of a chain, written as a cubic. */
+const straight = (a: Flat, b: Flat): Flat[] => [mix(a, b, 1 / 3), mix(a, b, 2 / 3), b];
+
+/** Twice the signed area enclosed by a chain's points. */
+function turn(chain: readonly Flat[]): number {
+  let sum = 0;
+  for (let i = 0; i + 3 < chain.length; i += 3) sum += chain[i][0] * chain[i + 3][1] - chain[i + 3][0] * chain[i][1];
+  return sum;
+}
+
+const tenth = (v: number): number => Math.round(v * 10) / 10;
+/**
+ * Path data for closed chains. All are wound the same way, so overlapping parts fill as one
+ * shape under the default non-zero rule, whichever way a fin happens to face.
+ */
+const path = (...chains: Flat[][]): string =>
+  chains
+    .map((chain) => {
+      const [first, ...rest] = (turn(chain) < 0 ? [...chain].reverse() : chain).map(([x, y]) => `${tenth(x)} ${tenth(y)}`);
+      return `M${first}C${rest.join(' ')}Z`;
+    })
+    .join('');
+
+/** A fin's outline, closed through its root. */
+function blade(stroke: Stroke, fin: Fin, shape: (p: Solid) => Solid = (p) => p): Flat[] {
+  const put = (p: Solid): Flat => stroke.place(shape(p), fin.hinge, fin.hinge === undefined ? trailing(p[1]) : 0);
+  const sunk = (p: Solid): Flat => put([p[0] + fin.root[0], p[1] + fin.root[1], p[2] + fin.root[2]]);
+  const edge = fin.edge.map(put);
+  const [front, rear] = [sunk(fin.edge[0]), sunk(fin.edge[6])];
+  return [front, ...straight(front, edge[0]), ...edge.slice(1), ...straight(edge[6], rear), ...straight(rear, front)];
+}
+
+/** Turn a point of the pectoral fin about its joint by `angle`. */
+function swept(angle: number): (p: Solid) => Solid {
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  const [, ny, nz] = FIN_NORMAL;
+  return ([s, y, z]) => {
+    const [ds, dy, dz] = [s - FIN_JOINT[0], y - FIN_JOINT[1], z - FIN_JOINT[2]];
+    const along = (dy * ny + dz * nz) * (1 - cos);
+    return [
+      FIN_JOINT[0] + ds * cos + (ny * dz - nz * dy) * sin,
+      FIN_JOINT[1] + dy * cos + nz * ds * sin + ny * along,
+      FIN_JOINT[2] + dz * cos - ny * ds * sin + nz * along,
+    ];
+  };
+}
+
+/** How much of the body's width the shaded underside covers at s. */
+const shadow = (s: number): number => 0.36 * ease(0.02, 0.2, s) * (1 - 0.35 * ease(0.5, 0.88, s));
+
+/** Draw the mark for a tail beat `beat` (cycles), wave strength `gain` and pectoral sweep `sweep`. */
+function draw(beat: number, gain: number, sweep: number): Omit<Pose, 'transform'> {
+  const stroke = strokeAt(beat, gain);
+  const rims = RIBS.map(stroke.rim);
+  const backs = rims.map(([back]) => back);
+  const bellies = rims.map(([, belly]) => belly);
+  const snout = stroke.place([0, 0, 0]);
+  const stern = stroke.place([BODY_END, 0.004, 0]);
+
+  // The back and the belly are separate curves, so they meet in a point at the snout.
+  const back = through([snout, ...backs, stern]);
+  const belly = through([stern, ...[...bellies].reverse(), snout]);
+  const pectoral = blade(stroke, PECTORAL, swept(sweep));
+
+  // The underside in shadow: the belly edge itself, closed by a line inside the body.
+  const inner = RIBS.map(([s], i) => mix(bellies[i], backs[i], shadow(s)));
+  const band = [...belly, ...through([snout, ...inner, stern]).slice(1)];
+
+  return {
+    body: path([...back, ...belly.slice(1)], blade(stroke, DORSAL), blade(stroke, TAIL_UPPER), blade(stroke, TAIL_LOWER)),
+    fin: path(pectoral),
+    shade: path(band, pectoral, blade(stroke, TAIL_SHADOW)),
+  };
+}
+
+export const { body: BODY, fin: FIN, shade: SHADE } = draw(0, 0, 0);
+
+/** Current streaks, drawn nose to tail along the swim axis so the wake streams down and left. */
 export const STREAKS: readonly (readonly [string, string])[] = [
-  ['a', 'M96 70C44 123 7 189 -18 265'],
-  ['b', 'M426 180C367 254 291 310 170 341'],
-  ['c', 'M341 328C255 400 147 444 17 447'],
-  ['d', 'M276 406C194 470 91 505 -24 507'],
+  ['a', 'M419 37C377 59 334 84 288 114'],
+  ['b', 'M216 151C171 176 125 203 77 233'],
+  ['c', 'M513 216C491 228 468 242 443 257'],
+  ['d', 'M362 299C309 329 254 362 197 397'],
 ];
 
 /** Bubbles: [class suffix, cx, cy, r]. The animation in CSS carries them down and left. */
 export const BUBBLES: readonly (readonly [string, number, number, number])[] = [
-  ['a', 303, 307, 10],
-  ['b', 94, 136, 8],
-  ['c', 408, 212, 7],
-  ['d', 176, 400, 9],
-  ['e', 73, 252, 7],
+  ['a', 150, 372, 10],
+  ['b', 188, 262, 8],
+  ['c', 300, 322, 7],
+  ['d', 128, 286, 9],
+  ['e', 232, 368, 7],
 ];
 
 /**
@@ -100,26 +333,12 @@ export function sharkMark(uid: string): string {
 
 // ── Swim tuning (lengths in artwork units; the mark is 512 units tall) ──────────────────────────
 
-const TAU = Math.PI * 2;
-const DEG = Math.PI / 180;
 const CRUISE_HZ = 1.02;
 const BURST_HZ = 0.26;
 const GLIDE_SECONDS = 3.2;
 const EASE_IN = 15;
 const EASE_OUT = 6;
 const TOUCH_SWIM_MS = 2200;
-
-/** Rotate the pectoral fin's coordinate pairs about its buried shoulder. */
-function sweepFin(angle: number): string {
-  const [sx, sy] = SHOULDER;
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  return FIN.replace(/([\d.]+) ([\d.]+)/g, (_, x, y) => {
-    const dx = Number(x) - sx;
-    const dy = Number(y) - sy;
-    return point(sx + dx * cos - dy * sin, sy + dx * sin + dy * cos);
-  });
-}
 
 /** Where a swim is in its motion. Plain numbers, so it can be stepped and posed without a DOM. */
 export interface Swim {
@@ -164,22 +383,19 @@ export function pose(swim: Swim): Pose {
   if (k <= 0) return { body: BODY, shade: SHADE, fin: FIN, transform: '' };
 
   const phase = TAU * swim.beat;
-  const swing = 0.5 * k * (1 - Math.cos(phase));
-  // The fin turns slightly ahead of the stroke. The flexible tips catch up
-  // after the peduncle changes direction.
-  const width = 1 - 0.11 * k * (1 - Math.cos(phase + 0.4));
-  const trail = 9 * k * Math.sin(phase - 0.25);
-  const sweep = k * DEG * (4.5 - 4 * Math.cos(phase + 0.5));
+  // The pectoral tucks back a touch at speed and counters each stroke.
+  const sweep = k * DEG * (2.2 + 2.4 * Math.sin(phase + 0.9));
 
-  // Each half-stroke adds a small forward push to the slower glide.
+  // Each half-stroke adds a small push along the swim axis to the slower glide.
   const lap = TAU * swim.glide;
-  const x = k * (22 + 2 * Math.cos(2 * phase + 0.65) + 3 * Math.sin(lap));
-  const y = k * (-6 + 2 * Math.sin(lap));
-  const pitch = k * (-0.6 + 0.6 * Math.sin(phase - 0.25));
+  const surge = k * (9 + 2 * Math.cos(2 * phase + 0.65) + 2.5 * Math.sin(lap));
+  const heave = k * 2 * Math.sin(lap + 1.1);
+  const pitch = k * 0.5 * Math.sin(phase - 0.25);
+  const x = surge * COS_H - heave * SIN_H;
+  const y = -surge * SIN_H - heave * COS_H;
   return {
-    ...silhouette(swing, width, trail),
-    fin: sweepFin(sweep),
-    transform: `translate(${point(x, y)}) rotate(${pitch.toFixed(2)} ${SHOULDER.join(' ')})`,
+    ...draw(swim.beat, k, sweep),
+    transform: `translate(${tenth(x)} ${tenth(y)}) rotate(${pitch.toFixed(2)} ${SHOULDER.join(' ')})`,
   };
 }
 

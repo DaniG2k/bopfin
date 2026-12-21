@@ -31,6 +31,7 @@ import type {
   ShowSummary,
   ShuffleRequest,
   ShuffleResponse,
+  SupporterInfo,
   SystemStatus,
   Track,
   TrackQuery,
@@ -220,6 +221,8 @@ export const api = {
   uploadBackdrop: (file: File, onProgress?: (fraction: number) => void) =>
     sendFile<BackdropUpload>("PUT", "/settings/backdrop", file, onProgress),
   deleteBackdrop: () => del("/settings/backdrop"),
+  activateSupporterKey: (key: string) => request<{ supporter: SupporterInfo }>("PUT", "/settings/supporter", { body: { key } }),
+  removeSupporterKey: () => del("/settings/supporter"),
   browse: (path: string, options?: { quiet?: boolean }) =>
     get<FsBrowseResponse>("/filesystem/browse", { query: { path }, quiet: options?.quiet }),
 

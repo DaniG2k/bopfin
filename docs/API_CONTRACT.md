@@ -17,6 +17,7 @@ Error format: `{ "error": { "code": "string", "message": "string" } }`.
   "background_url": null,
   "hw_accel": "vaapi",
   "ffmpeg_available": true,
+  "supporter_tier": null,
   "counts": {
     "movies": 142,
     "shows": 24,
@@ -30,6 +31,7 @@ Error format: `{ "error": { "code": "string", "message": "string" } }`.
 ```
 - `background_preset`: `"default" | "ridge" | "signal" | "dunes" | "tides" | "afterglow" | "custom"`.
 - `background_url`: `"/api/v1/system/backdrop?v=<sha256>"` when `background_preset` is `"custom"` and an image is uploaded, otherwise `null`.
+- `supporter_tier`: `"individual" | "server"` while a valid Supporter Key is active, otherwise `null`. Only the tier is public: the supporter's name is in `GET /settings` for administrators.
 
 ### `GET /api/v1/system/backdrop` (Public)
 Serves the active custom uploaded backdrop image (`image/jpeg`, `image/png`, or `image/webp`) when `background_preset` is `"custom"` (accessible before sign-in so the login page can render it).
@@ -127,6 +129,15 @@ interface Settings {
   background_url: string | null;
   has_custom_background: boolean;
   custom_background_url: string | null;
+  online_metadata: boolean;
+  supporter: SupporterInfo | null;
+}
+
+type SupporterTier = "individual" | "server";
+interface SupporterInfo {
+  tier: SupporterTier;
+  name: string | null;
+  issued_at: string; // YYYY-MM-DD
 }
 ```
 PATCH accepts optional `{ server_name, tmdb_api_key, transcode_hw_accel, max_transcode_jobs, background_preset }`.
@@ -151,6 +162,15 @@ Returns `400` (`invalid_image`) for unsupported image formats or `413` if the pa
 
 ### `DELETE /api/v1/settings/backdrop` (Admin) -> `204`
 Removes the stored custom backdrop reference. If `background_preset` is currently `"custom"`, resets it to `"default"`; otherwise preserves the active preset.
+
+### `PUT /api/v1/settings/supporter` (Admin)
+Request: `{ "key": "BOPFIN-SUP-<payload>.<signature>" }`. Verified offline against the Ed25519 public key built into Bopfin (override for tests only: `--supporter-pubkey` / `BOPFIN_SUPPORTER_PUBKEY`). Supporter Keys never unlock or gate any feature.
+Returns `200` `{ "supporter": SupporterInfo }` and stores the key; returns `400` (`invalid_supporter_key`) for a key with a wrong prefix, bad base64, an invalid signature, an unsupported version or a payload over 512 bytes. The key and its receipt id are never returned again.
+
+Key format: `BOPFIN-SUP-<payload_b64url_nopad>.<sig_b64url_nopad>`, where the payload is UTF-8 JSON `{ "v": 1, "t": "individual" | "server", "n"?: string, "i": "YYYY-MM-DD", "id"?: string }` (at most 512 bytes) and the signature is a 64-byte Ed25519 signature (verified strictly) over the ASCII bytes of `"BOPFIN-SUP-" + payload_b64url_nopad`.
+
+### `DELETE /api/v1/settings/supporter` (Admin) -> `204`
+Removes the stored Supporter Key.
 
 ### `GET /api/v1/filesystem/browse?path=/` (Admin)
 Response: `{ "path": "/media", "parent": "/", "entries": [{ "name": "movies", "path": "/media/movies", "is_dir": true }] }`

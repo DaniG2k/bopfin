@@ -24,7 +24,7 @@ use crate::{
     scanner,
     settings::{BackgroundPreset, PublicSettings, Settings, SettingsPatch},
     state::AppState,
-    streaming,
+    streaming, supporter,
     web::IMMUTABLE,
 };
 
@@ -75,9 +75,10 @@ pub async fn status(State(app): State<AppState>) -> ApiResult<Json<Value>> {
             Ok((is_initialized(conn)?, counts))
         })
         .await?;
-    let (server_name, background_preset, background_url) = {
+    let (server_name, background_preset, background_url, supporter_tier) = {
         let settings = app.settings.read();
-        (settings.server_name.clone(), settings.background_preset, settings.background_url())
+        let tier = settings.supporter.as_ref().map(|s| s.tier);
+        (settings.server_name.clone(), settings.background_preset, settings.background_url(), tier)
     };
     Ok(Json(json!({
         "initialized": initialized,
@@ -87,6 +88,8 @@ pub async fn status(State(app): State<AppState>) -> ApiResult<Json<Value>> {
         "background_url": background_url,
         "hw_accel": app.known_hw_accel().as_str(),
         "ffmpeg_available": app.ffmpeg.available,
+        // Only the tier: who supported is for administrators to see.
+        "supporter_tier": supporter_tier,
         "counts": counts,
     })))
 }
@@ -285,6 +288,7 @@ async fn change_settings(
             let mut settings = Settings::load(&tx)?;
             let old_backdrop = settings.background_hash.clone();
             change(&tx, &mut settings)?;
+            settings.verify_supporter(&app.config.supporter_pubkey);
             settings.save(&tx)?;
             {
                 // Held across the commit: concurrent updates are published in the order in
@@ -323,6 +327,36 @@ pub async fn update_settings(
     })
     .await?;
     Ok(Json(settings.public()))
+}
+
+#[derive(Deserialize)]
+pub struct SupporterRequest {
+    key: String,
+}
+
+/// Verifies a Supporter Key offline and keeps it. It unlocks nothing: it only says thanks.
+pub async fn activate_supporter(
+    _: Admin,
+    State(app): State<AppState>,
+    Body(request): Body<SupporterRequest>,
+) -> ApiResult<Json<Value>> {
+    let verified = supporter::verify(&request.key, &app.config.supporter_pubkey)
+        .map_err(|err| ApiError::new(StatusCode::BAD_REQUEST, "invalid_supporter_key", err.to_string()))?;
+    let settings = change_settings(&app, move |_, settings| {
+        settings.supporter_key = Some(verified.key);
+        Ok(())
+    })
+    .await?;
+    Ok(Json(json!({ "supporter": settings.supporter })))
+}
+
+pub async fn remove_supporter(_: Admin, State(app): State<AppState>) -> ApiResult<StatusCode> {
+    change_settings(&app, |_, settings| {
+        settings.supporter_key = None;
+        Ok(())
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Stores a JPEG, PNG or WebP image and makes it the server's background.

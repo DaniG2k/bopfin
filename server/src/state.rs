@@ -9,6 +9,7 @@ use std::{
 };
 
 use anyhow::Context;
+use ed25519_dalek::VerifyingKey;
 use parking_lot::RwLock;
 use sable_core_ext::network::SubnetMatcher;
 use tokio::sync::Semaphore;
@@ -22,6 +23,7 @@ use crate::{
     scanner::ScanManager,
     settings::{HwAccelSetting, Settings},
     shuffle::ShuffleStore,
+    supporter,
     transcoder::Transcoder,
 };
 
@@ -91,6 +93,11 @@ pub struct Config {
     #[arg(long, global = true, env = var!("TRUSTED_PROXIES"), default_value = "127.0.0.0/8,::1",
         value_parser = crate::auth::parse_trusted_proxies)]
     pub trusted_proxies: SubnetMatcher,
+    /// The Ed25519 public key that Supporter Keys are verified against, as 64 hexadecimal
+    /// digits. Only tests have a reason to change it.
+    #[arg(long, global = true, env = "BOPFIN_SUPPORTER_PUBKEY", default_value = supporter::DEFAULT_PUBKEY_HEX,
+        value_parser = supporter::parse_pubkey, hide = true)]
+    pub supporter_pubkey: VerifyingKey,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, clap::Subcommand)]
@@ -172,7 +179,8 @@ impl AppState {
         let db = data.join(existing_or(data, "bopfin.db", "sable.db"));
         create_private_file(&db).with_context(|| format!("creating {}", db.display()))?;
         let db = Db::open(&db)?;
-        let settings = Settings::load(&*db.conn()?)?;
+        let mut settings = Settings::load(&*db.conn()?)?;
+        settings.verify_supporter(&config.supporter_pubkey);
         let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
         Ok(Self(Arc::new(Inner {
             settings: RwLock::new(settings),
@@ -270,6 +278,14 @@ mod tests {
             assert_eq!(parse(&["--online-metadata", value]).online_metadata, Some(want), "{value}");
         }
         assert!(Config::try_parse_from(["bopfin", "--online-metadata", "maybe"]).is_err());
+    }
+
+    #[test]
+    fn supporter_keys_are_checked_against_the_built_in_public_key() {
+        assert_eq!(parse(&[]).supporter_pubkey, supporter::default_pubkey());
+        let other = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
+        assert_eq!(hex::encode(parse(&["--supporter-pubkey", other]).supporter_pubkey.to_bytes()), other);
+        assert!(Config::try_parse_from(["bopfin", "--supporter-pubkey", "abcd"]).is_err());
     }
 
     #[test]

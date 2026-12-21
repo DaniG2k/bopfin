@@ -1,11 +1,13 @@
 //! Server settings persisted in the `settings` table.
 
+use ed25519_dalek::VerifyingKey;
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::{
     error::{ApiError, ApiResult},
     ffmpeg::HwAccel,
+    supporter::{self, SupporterInfo},
 };
 
 pub const MAX_TRANSCODE_JOBS: u32 = 32;
@@ -80,6 +82,11 @@ pub struct Settings {
     /// Posters, backdrops and descriptions from TVMaze, IMDb, Wikipedia and AniList, which
     /// need no API key.
     pub online_metadata: bool,
+    /// The Supporter Key as it was activated. Kept even when it does not verify, such as
+    /// under another public key, so that nothing is lost.
+    pub supporter_key: Option<String>,
+    /// What [`Self::supporter_key`] says, once [`Self::verify_supporter`] found it valid.
+    pub supporter: Option<SupporterInfo>,
 }
 
 /// What `GET /settings` exposes: the API key itself never leaves the server.
@@ -97,6 +104,8 @@ pub struct PublicSettings {
     /// chosen and it is not public.
     pub custom_background_url: Option<String>,
     pub online_metadata: bool,
+    /// The key itself is never shown again.
+    pub supporter: Option<SupporterInfo>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -121,6 +130,8 @@ impl Default for Settings {
             background_preset: BackgroundPreset::Default,
             background_hash: None,
             online_metadata: true,
+            supporter_key: None,
+            supporter: None,
         }
     }
 }
@@ -145,6 +156,9 @@ impl Settings {
                 .unwrap_or(default.background_preset),
             background_hash: get("background_hash")?.filter(|h| !h.is_empty()),
             online_metadata: get("online_metadata")?.map_or(default.online_metadata, |v| v != "false"),
+            supporter_key: get("supporter_key")?.filter(|k| !k.is_empty()),
+            // Only known once verified.
+            supporter: None,
         })
     }
 
@@ -160,6 +174,7 @@ impl Settings {
         stmt.execute(["background_preset", self.background_preset.as_str()])?;
         stmt.execute(["background_hash", self.background_hash.as_deref().unwrap_or("")])?;
         stmt.execute(["online_metadata", if self.online_metadata { "true" } else { "false" }])?;
+        stmt.execute(["supporter_key", self.supporter_key.as_deref().unwrap_or("")])?;
         Ok(())
     }
 
@@ -229,6 +244,17 @@ impl Settings {
         }
     }
 
+    /// Checks the stored Supporter Key, offline, and sets [`Self::supporter`] to what it says.
+    pub fn verify_supporter(&mut self, pubkey: &VerifyingKey) {
+        self.supporter = self.supporter_key.as_deref().and_then(|key| match supporter::verify(key, pubkey) {
+            Ok(verified) => Some(verified.info),
+            Err(err) => {
+                tracing::warn!("the stored Supporter Key is ignored: {err}");
+                None
+            }
+        });
+    }
+
     pub fn public(&self) -> PublicSettings {
         PublicSettings {
             server_name: self.server_name.clone(),
@@ -240,6 +266,7 @@ impl Settings {
             has_custom_background: self.background_hash.is_some(),
             custom_background_url: self.custom_background_url(),
             online_metadata: self.online_metadata,
+            supporter: self.supporter.clone(),
         }
     }
 }

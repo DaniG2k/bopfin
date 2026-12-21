@@ -198,6 +198,8 @@ const ENDPOINTS: &[(&str, &str)] = &[
     ("GET", "/settings/backdrop"),
     ("PUT", "/settings/backdrop"),
     ("DELETE", "/settings/backdrop"),
+    ("PUT", "/settings/supporter"),
+    ("DELETE", "/settings/supporter"),
     ("GET", "/filesystem/browse?path=/"),
     ("GET", "/cinema/home"),
     ("GET", "/movies"),
@@ -249,6 +251,8 @@ const ADMIN_ONLY: &[&str] = &[
     "GET /settings/backdrop",
     "PUT /settings/backdrop",
     "DELETE /settings/backdrop",
+    "PUT /settings/supporter",
+    "DELETE /settings/supporter",
     "GET /filesystem/browse?path=/",
 ];
 
@@ -352,14 +356,16 @@ async fn settings_are_validated_and_persisted() {
         settings,
         json!({ "server_name": "Test", "tmdb_api_key_set": false, "transcode_hw_accel": "auto", "max_transcode_jobs": 3,
                 "background_preset": "default", "background_url": null,
-                "has_custom_background": false, "custom_background_url": null, "online_metadata": true })
+                "has_custom_background": false, "custom_background_url": null, "online_metadata": true,
+                "supporter": null })
     );
     let patch = json!({ "server_name": "Den", "tmdb_api_key": "secret", "transcode_hw_accel": "vaapi", "max_transcode_jobs": 5,
                         "online_metadata": false });
     let (status, body) = s.call(Method::PATCH, "/settings", Some(patch)).await;
     let want = json!({ "server_name": "Den", "tmdb_api_key_set": true, "transcode_hw_accel": "vaapi", "max_transcode_jobs": 5,
                        "background_preset": "default", "background_url": null,
-                       "has_custom_background": false, "custom_background_url": null, "online_metadata": false });
+                       "has_custom_background": false, "custom_background_url": null, "online_metadata": false,
+                       "supporter": null });
     assert_eq!((status.as_u16(), &body), (200, &want));
     assert_eq!(s.get("/settings").await, want);
     for bad in

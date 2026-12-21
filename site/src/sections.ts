@@ -66,8 +66,9 @@ export function home(): string {
   </section>
   ${renderStage(true)}
   <div class="metrics">
-    <span>${icons.chip} ~20 MB idle RAM</span>
-    <span>${icons.shuffle} 4 ms full-library shuffle</span>
+    <span>${icons.chip} 5.8 MiB fresh idle RAM</span>
+    <span>${icons.bolt} 0.85 s 10k-track scan</span>
+    <span>${icons.shuffle} 6.5 ms full-library shuffle</span>
   </div>
   <div class="links content">
     <a href="/showcase" class="card">${icons.wave}<div><h2>Live Showcase</h2><p>Try cinema, shuffle &amp; transcoding.</p></div>${icons.arrowRight}</a>
@@ -77,9 +78,14 @@ export function home(): string {
 }
 
 export function compare(): string {
+  const lanes = [
+    { name: 'Bopfin (Rust)', cls: 'lane bopfin' },
+    { name: 'Emby 4.10 (.NET)', cls: 'lane emby' },
+    { name: 'Jellyfin (.NET)', cls: 'lane jellyfin' },
+  ] as const;
   return `<section class="content subpage">
     <h1>Bopfin <em>vs Jellyfin &amp; Emby</em></h1>
-    <p>Faster, lighter, and better-looking than legacy .NET media servers. Illustrative benchmarks — results vary by hardware, library and client.</p>
+    <p>Measured head-to-head in isolated Docker containers on an AMD Ryzen 5 PRO 6650H (12 threads, Ubuntu Linux) over 10,000 tagged MP3 files with remote metadata disabled on all three servers.</p>
     <div class="race-controls">
       <div class="race-legend">
         <span class="dir-pill lower">↓ Lower is better</span>
@@ -99,16 +105,15 @@ export function compare(): string {
         </header>
         ${stat.values
           .map((v, i) => {
+            const lane = lanes[i];
             const isBopfin = i === 0;
-            const name = isBopfin ? 'Bopfin (Rust)' : 'Jellyfin / Emby (.NET)';
-            const cls = isBopfin ? 'lane bopfin' : 'lane jellyfin';
             const pct = stat.pct[i];
-            return `<div class="${cls}" data-lane="${i}">
+            return `<div class="${lane.cls}" data-lane="${i}">
               <div class="lane-meta">
-                <span class="lane-name">${name}${isBopfin ? ' <em class="lead-dot" aria-hidden="true"></em>' : ''}</span>
+                <span class="lane-name">${lane.name}${isBopfin ? ' <em class="lead-dot" aria-hidden="true"></em>' : ''}</span>
                 <strong data-counter="${cardIdx}-${i}">${esc(v)}</strong>
               </div>
-              <div class="race-track" role="progressbar" aria-label="${esc(name + ' ' + stat.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
+              <div class="race-track" role="progressbar" aria-label="${esc(lane.name + ' ' + stat.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
                 <div class="bar-fill">
                   <span class="runner" aria-hidden="true"></span>
                 </div>

@@ -4,7 +4,9 @@ import {
   CircleCheck,
   Cpu,
   Database,
+  ExternalLink,
   FolderPlus,
+  Heart,
   ImageUp,
   Images,
   KeyRound,
@@ -14,6 +16,7 @@ import {
   Server,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   TriangleAlert,
   UserPlus,
@@ -21,8 +24,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { AUDIO_QUALITIES, api, errorMessage } from "../api/client";
-import type { BackgroundPreset, HwAccel, Library, LibraryInput, ScanOptions, ScanStatus, Settings, SettingsPatch, ShuffleMode, User, UserRole } from "../api/types";
-import { formatBytes, formatCount, formatDate, formatRelative, plural } from "../lib/format";
+import type { BackgroundPreset, HwAccel, Library, LibraryInput, ScanOptions, ScanStatus, Settings, SettingsPatch, ShuffleMode, SupporterTier, User, UserRole } from "../api/types";
+import { formatBytes, formatCount, formatDate, formatDay, formatRelative, plural } from "../lib/format";
 import { useAsync, type AsyncState } from "../lib/hooks";
 import { useAudioEngine, useAudioPlayer } from "../context/AudioPlayerContext";
 import { useAuth } from "../context/AuthContext";
@@ -936,6 +939,188 @@ function UsersSection() {
   );
 }
 
+// ── Support ──────────────────────────────────────────────────────────────────
+
+const SUPPORT_URL = "https://bopfin.com/support";
+const SUPPORTER_KEY_PREFIX = "BOPFIN-SUP-";
+
+const SUPPORTER_TIERS: Record<SupporterTier, { name: string; label: string; price: string; hint: string }> = {
+  individual: { name: "Individual", label: "Individual Supporter", price: "$25", hint: "For you and your household" },
+  server: { name: "Server", label: "Server Supporter", price: "$99", hint: "For a server shared with friends, family or a community" },
+};
+
+/** The thank-you card shown while a Supporter Key is active. */
+function SupporterCard({ tier, name, issuedAt, action }: { tier: SupporterTier; name?: string | null; issuedAt?: string; action?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-accent/25 bg-linear-to-br from-lilac to-mint p-4 sm:p-5">
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-card text-violet shadow-card">
+        <Sparkles className="size-5" aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="font-display text-lg text-ink">Bopfin Supporter</div>
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink/80">
+          <Pill tone="hires">{SUPPORTER_TIERS[tier].label}</Pill>
+          {name && <span className="truncate font-semibold">{name}</span>}
+          {issuedAt && <span className="text-muted">since {formatDay(issuedAt)}</span>}
+        </div>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+/**
+ * Supporter Keys are a thank-you, nothing more: every feature works without one. Admins can
+ * activate or remove a key; members only see the card while the server has one.
+ */
+function SupportSection({ settings }: { settings: SettingsState }) {
+  const notify = useToast();
+  const { isAdmin, system, refreshSystem } = useAuth();
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const supporter = settings.data?.supporter;
+  const tier = isAdmin ? supporter?.tier : system?.supporter_tier;
+
+  if (!isAdmin) {
+    if (!tier) return null;
+    return (
+      <Section icon={Heart} title="Support" description="Bopfin is free and open source, made better by people who chip in.">
+        <SupporterCard tier={tier} />
+        <p className="mt-3 text-sm text-muted">This server supports Bopfin&rsquo;s development. Thank you!</p>
+      </Section>
+    );
+  }
+
+  const activate = async (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = key.trim();
+    if (!trimmed.startsWith(SUPPORTER_KEY_PREFIX) || !trimmed.includes(".")) {
+      setError(`That doesn't look like a Supporter Key. Keys start with ${SUPPORTER_KEY_PREFIX} — paste the whole key from your receipt email.`);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const { supporter: info } = await api.activateSupporterKey(trimmed);
+      mergeSettings(settings, { supporter: info });
+      setKey("");
+      notify("Supporter Key activated — thank you for supporting Bopfin!", "success");
+      void refreshSystem();
+    } catch (cause) {
+      setError(errorMessage(cause, "Couldn't activate that key."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    try {
+      await api.removeSupporterKey();
+      mergeSettings(settings, { supporter: null });
+      notify("Supporter Key removed", "success");
+      void refreshSystem();
+    } catch (cause) {
+      notify(errorMessage(cause, "Couldn't remove the Supporter Key."), "error");
+    }
+  };
+
+  return (
+    <Section icon={Heart} title="Support" description="Optional. Nothing is locked, ever.">
+      <p className="max-w-3xl text-sm leading-relaxed text-muted">
+        Bopfin is 100% free and MIT-licensed — every feature (hardware transcoding, custom backgrounds, library-wide shuffle) is unlocked forever. If Bopfin sparks joy, you can support ongoing development with a one-time Supporter Key.
+      </p>
+
+      {!settings.data ? (
+        <div className="skeleton mt-5 h-24 rounded-2xl" />
+      ) : supporter ? (
+        <div className="mt-5">
+          <SupporterCard
+            tier={supporter.tier}
+            name={supporter.name}
+            issuedAt={supporter.issued_at}
+            action={
+              <button type="button" className="btn btn-outline cursor-pointer text-xs" onClick={() => setRemoving(true)}>
+                Remove key
+              </button>
+            }
+          />
+          <p className="mt-3 text-sm text-muted">Thank you for supporting Bopfin! The key is verified offline, right here on your server.</p>
+        </div>
+      ) : (
+        <>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            {(Object.keys(SUPPORTER_TIERS) as SupporterTier[]).map((id) => {
+              const option = SUPPORTER_TIERS[id];
+              return (
+                <a
+                  key={id}
+                  href={SUPPORT_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-edge bg-soft p-4 transition hover:border-accent"
+                >
+                  <div>
+                    <div className="text-sm font-semibold text-ink">
+                      {option.name} <span className="font-mono text-violet">{option.price}</span>
+                    </div>
+                    <div className="mt-0.5 text-xs text-muted">{option.hint} · one-time</div>
+                  </div>
+                  <ExternalLink className="size-4 shrink-0 text-muted transition group-hover:text-violet" aria-hidden />
+                  <span className="sr-only">(opens in a new tab)</span>
+                </a>
+              );
+            })}
+          </div>
+
+          <form onSubmit={(event) => void activate(event)} className="mt-5" noValidate>
+            <label className="field-label" htmlFor="supporter-key">
+              Supporter Key
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <input
+                id="supporter-key"
+                className="field min-w-0 flex-1 font-mono"
+                value={key}
+                onChange={(event) => {
+                  setKey(event.target.value);
+                  setError(null);
+                }}
+                placeholder={`${SUPPORTER_KEY_PREFIX}…`}
+                autoComplete="off"
+                spellCheck={false}
+                aria-invalid={error !== null}
+                aria-describedby={error ? "supporter-key-error" : undefined}
+              />
+              <button type="submit" className="btn btn-primary cursor-pointer" disabled={busy || !key.trim()}>
+                {busy && <Spinner className="size-4" />}
+                Activate key
+              </button>
+            </div>
+            {error && (
+              <div id="supporter-key-error" className="mt-2">
+                <FormError message={error} />
+              </div>
+            )}
+            <p className="mt-2 text-xs text-muted">Keys are checked offline — Bopfin never phones home.</p>
+          </form>
+        </>
+      )}
+
+      {removing && (
+        <ConfirmModal
+          title="Remove the Supporter Key?"
+          message="Nothing changes in how Bopfin works — every feature stays unlocked. You can paste the key again at any time."
+          confirmLabel="Remove key"
+          onConfirm={remove}
+          onClose={() => setRemoving(false)}
+        />
+      )}
+    </Section>
+  );
+}
+
 // ── Everyone: playback preferences & account ─────────────────────────────────
 
 function PlaybackSection() {
@@ -1045,6 +1230,8 @@ export function SettingsPage() {
   // Only admins may read the server settings; members get the sections that work without them.
   const settings: SettingsState = useAsync((signal) => (isAdmin ? api.settings(signal) : Promise.resolve(null)), [isAdmin]);
   const [section, setSection] = useState("all");
+  // Members only see the Support section while the server has a Supporter Key: never a nag.
+  const showSupport = isAdmin || Boolean(system?.supporter_tier);
   const sections = [
     { id: "all", label: "All" },
     { id: "libraries", label: "Libraries" },
@@ -1052,8 +1239,11 @@ export function SettingsPage() {
     ...(isAdmin ? [{ id: "server", label: "Server" }] : []),
     { id: "playback", label: "Playback" },
     { id: "account", label: "Account" },
+    ...(showSupport ? [{ id: "support", label: "Support" }] : []),
   ];
-  const hidden = (id: string) => section !== "all" && section !== id;
+  // A section that went away (the Support card for members, once a key is removed) falls back to all.
+  const current = sections.some((option) => option.id === section) ? section : "all";
+  const hidden = (id: string) => current !== "all" && current !== id;
 
   return (
     <div className="animate-fade-in mx-auto max-w-5xl px-4 pt-8 pb-16 md:px-8">
@@ -1063,7 +1253,7 @@ export function SettingsPage() {
         {system && ` · version ${system.version}`}
       </p>
       <div className="mt-6">
-        <Segmented value={section} options={sections} onChange={setSection} label="Settings sections" />
+        <Segmented value={current} options={sections} onChange={setSection} label="Settings sections" />
       </div>
       {/* Keep forms mounted so changing sections preserves unsaved edits. */}
       <div className="mt-6 grid grid-cols-1 gap-6">
@@ -1072,6 +1262,7 @@ export function SettingsPage() {
         {isAdmin && <div hidden={hidden("server")} className="space-y-6"><AdminSettings settings={settings} /></div>}
         <div hidden={hidden("playback")}><PlaybackSection /></div>
         <div hidden={hidden("account")}><AccountSection /></div>
+        {showSupport && <div hidden={hidden("support")}><SupportSection settings={settings} /></div>}
       </div>
     </div>
   );

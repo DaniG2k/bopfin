@@ -20,6 +20,7 @@ pub mod shuffle;
 pub mod state;
 pub mod streaming;
 pub mod subtitles;
+pub mod supporter;
 pub mod tmdb;
 pub mod transcoder;
 pub mod web;

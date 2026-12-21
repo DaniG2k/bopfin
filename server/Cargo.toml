@@ -17,12 +17,18 @@ path = "src/lib.rs"
 name = "bopfin"
 path = "src/main.rs"
 
+[[bin]]
+name = "bopfin-keygen"
+path = "src/bin/bopfin-keygen.rs"
+
 [dependencies]
 anyhow = "1.0.105"
 argon2 = "0.6.0"
 axum = "0.8"
+base64 = "0.23"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.10", features = ["derive", "env"] }
+ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast", "zeroize"] }
 futures-util = "0.3.34"
 hex = "0.4.3"
 httpdate = "1.0.4"

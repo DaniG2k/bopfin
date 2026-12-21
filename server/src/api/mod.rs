@@ -38,6 +38,7 @@ pub fn router(app: &AppState) -> Router<AppState> {
                 .delete(system::delete_backdrop)
                 .layer(DefaultBodyLimit::max(system::MAX_BACKDROP_BYTES)),
         )
+        .route("/settings/supporter", put(system::activate_supporter).delete(system::remove_supporter))
         .route("/libraries", get(libraries::list).post(libraries::create))
         .route("/libraries/{id}", delete(libraries::remove))
         .route("/libraries/scan", post(libraries::scan))

@@ -21,6 +21,16 @@ export interface SystemCounts {
 /** The image behind every page: Bopfin's own pastel wash, a bundled scene, or the admin's upload. */
 export type BackgroundPreset = "default" | "ridge" | "signal" | "dunes" | "tides" | "afterglow" | "custom";
 
+/** A voluntary, one-time Supporter Key. It never unlocks or gates anything. */
+export type SupporterTier = "individual" | "server";
+
+export interface SupporterInfo {
+  tier: SupporterTier;
+  name: string | null;
+  /** `YYYY-MM-DD`. */
+  issued_at: string;
+}
+
 export interface SystemStatus {
   initialized: boolean;
   version: string;
@@ -32,6 +42,8 @@ export interface SystemStatus {
   background_preset?: BackgroundPreset;
   /** Where the uploaded image is served; only set while the preset is `custom`. */
   background_url?: string | null;
+  /** Set while a Supporter Key is active. Only the tier is public. Absent on older servers. */
+  supporter_tier?: SupporterTier | null;
 }
 
 export type UserRole = "admin" | "member";
@@ -106,6 +118,8 @@ export interface Settings {
   custom_background_url?: string | null;
   /** Posters, backdrops and descriptions fetched online without an API key. Absent on older servers. */
   online_metadata?: boolean;
+  /** The active Supporter Key, as verified by the server; the key itself is never sent back. Absent on older servers. */
+  supporter?: SupporterInfo | null;
 }
 
 export interface SettingsPatch {
