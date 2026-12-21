@@ -420,7 +420,7 @@ function ThemePickerSection() {
     <Section
       icon={Sparkles}
       title="Color Theme"
-      description="Personalize Bopfin's palette and liquid glass surfaces. Every theme supports both Light and Dark mode."
+      description="Choose Bopfin's color palette. Every theme supports both Light and Dark mode."
       action={<Segmented value={theme} onChange={(next) => setTheme(next as Theme)} options={THEME_MODES} label="Color mode" />}
     >
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-label="Color theme">
