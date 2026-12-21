@@ -889,6 +889,51 @@ section :is(p,li,h3) code, .flag code {
     display: none;
   }
 }
+.brand-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.version-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  background: var(--card);
+  color: var(--muted);
+  font: 600 12.5px/1 var(--mono);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  width: fit-content;
+}
+.version-pill .ico {
+  width: 14px;
+  height: 14px;
+}
+.version-pill:hover {
+  color: var(--violet);
+  border-color: color-mix(in srgb, var(--violet) 38%, var(--edge));
+  background: var(--lilac);
+}
+.docs-version {
+  margin-bottom: 12px;
+}
+.footer-version {
+  font-family: var(--mono);
+  font-weight: 600;
+  color: var(--ink);
+}
+.footer-version:hover {
+  color: var(--violet);
+}
+@media (max-width: 820px) {
+  .nav-version {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

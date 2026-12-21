@@ -77,6 +77,9 @@ pub struct Settings {
     /// The uploaded backdrop in the artwork store. Kept while another preset is chosen,
     /// so that switching back to `custom` needs no new upload.
     pub background_hash: Option<String>,
+    /// Posters, backdrops and descriptions from TVMaze, IMDb, Wikipedia and AniList, which
+    /// need no API key.
+    pub online_metadata: bool,
 }
 
 /// What `GET /settings` exposes: the API key itself never leaves the server.
@@ -93,6 +96,7 @@ pub struct PublicSettings {
     /// Where administrators can see the uploaded backdrop, even while another preset is
     /// chosen and it is not public.
     pub custom_background_url: Option<String>,
+    pub online_metadata: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -104,6 +108,7 @@ pub struct SettingsPatch {
     pub max_transcode_jobs: Option<u32>,
     /// `custom` is only accepted once an image was uploaded.
     pub background_preset: Option<BackgroundPreset>,
+    pub online_metadata: Option<bool>,
 }
 
 impl Default for Settings {
@@ -115,6 +120,7 @@ impl Default for Settings {
             max_transcode_jobs: 3,
             background_preset: BackgroundPreset::Default,
             background_hash: None,
+            online_metadata: true,
         }
     }
 }
@@ -138,6 +144,7 @@ impl Settings {
                 .and_then(|v| BackgroundPreset::parse(&v))
                 .unwrap_or(default.background_preset),
             background_hash: get("background_hash")?.filter(|h| !h.is_empty()),
+            online_metadata: get("online_metadata")?.map_or(default.online_metadata, |v| v != "false"),
         })
     }
 
@@ -152,6 +159,7 @@ impl Settings {
         stmt.execute(["max_transcode_jobs", &self.max_transcode_jobs.to_string()])?;
         stmt.execute(["background_preset", self.background_preset.as_str()])?;
         stmt.execute(["background_hash", self.background_hash.as_deref().unwrap_or("")])?;
+        stmt.execute(["online_metadata", if self.online_metadata { "true" } else { "false" }])?;
         Ok(())
     }
 
@@ -192,6 +200,9 @@ impl Settings {
             }
             self.background_preset = preset;
         }
+        if let Some(online) = patch.online_metadata {
+            self.online_metadata = online;
+        }
         Ok(())
     }
 
@@ -228,6 +239,7 @@ impl Settings {
             background_url: self.background_url(),
             has_custom_background: self.background_hash.is_some(),
             custom_background_url: self.custom_background_url(),
+            online_metadata: self.online_metadata,
         }
     }
 }

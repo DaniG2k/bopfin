@@ -153,22 +153,35 @@ impl Ffmpeg {
         Probe::parse(&String::from_utf8_lossy(&out), path)
     }
 
-    /// Grabs one JPEG frame, some way into the file to skip black intros.
+    /// Grabs one high-quality JPEG frame. FFmpeg's `thumbnail` filter picks the most
+    /// representative of 48 frames some way into the file, which skips black fades, blank
+    /// titles and blurry transitions. Short or odd files fall back to a single frame.
     pub fn thumbnail(&self, path: &Path, runtime_sec: f64, max_width: u32) -> anyhow::Result<Vec<u8>> {
-        let at = (runtime_sec * 0.15).min(600.0);
-        for seek in [at, 0.0] {
+        let scale = format!("scale=w='trunc(min({max_width},iw*max(sar,1/100))/2)*2':h=-2,setsar=1");
+        let representative = format!("thumbnail=n=48,{scale}");
+        let attempts = [
+            ((runtime_sec * 0.18).min(600.0), representative.as_str()),
+            ((runtime_sec * 0.15).min(600.0), scale.as_str()),
+            (0.0, scale.as_str()),
+        ];
+        let mut last_error = None;
+        for (index, (seek, filter)) in attempts.into_iter().enumerate() {
+            // Without a known runtime the last two attempts would be the same.
+            if index == 2 && attempts[1].0 == 0.0 {
+                break;
+            }
             let mut cmd = self.command();
             cmd.args(["-ss", &format!("{seek:.3}")])
                 .args(input_args(path))
-                .args(["-map", "0:V:0", "-frames:v", "1", "-vf"])
-                .arg(format!("scale=w='trunc(min({max_width},iw*max(sar,1/100))/2)*2':h=-2,setsar=1"))
-                .args(["-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "4", "-f", "image2pipe", "pipe:1"]);
-            let frame = run(cmd, Duration::from_secs(60))?;
-            if !frame.is_empty() {
-                return Ok(frame);
+                .args(["-map", "0:V:0", "-frames:v", "1", "-vf", filter])
+                .args(["-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "2", "-f", "image2pipe", "pipe:1"]);
+            match run(cmd, Duration::from_secs(60)) {
+                Ok(frame) if !frame.is_empty() => return Ok(frame),
+                Ok(_) => {}
+                Err(err) => last_error = Some(err),
             }
         }
-        bail!("no frame could be decoded")
+        Err(last_error.unwrap_or_else(|| anyhow::anyhow!("no frame could be decoded")))
     }
 }
 

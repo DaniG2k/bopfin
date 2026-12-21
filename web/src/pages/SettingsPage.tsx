@@ -6,6 +6,7 @@ import {
   Database,
   FolderPlus,
   ImageUp,
+  Images,
   KeyRound,
   LogOut,
   Palette,
@@ -20,7 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { AUDIO_QUALITIES, api, errorMessage } from "../api/client";
-import type { BackgroundPreset, HwAccel, Library, LibraryInput, ScanStatus, Settings, SettingsPatch, ShuffleMode, User, UserRole } from "../api/types";
+import type { BackgroundPreset, HwAccel, Library, LibraryInput, ScanOptions, ScanStatus, Settings, SettingsPatch, ShuffleMode, User, UserRole } from "../api/types";
 import { formatBytes, formatCount, formatDate, formatRelative, plural } from "../lib/format";
 import { useAsync, type AsyncState } from "../lib/hooks";
 import { useAudioEngine, useAudioPlayer } from "../context/AudioPlayerContext";
@@ -153,9 +154,10 @@ function LibrariesSection() {
   const [removing, setRemoving] = useState<Library | null>(null);
   const scanning = scan?.scanning === true;
 
-  const runScan = async (libraryId: string | null) => {
+  const runScan = async (libraryId: string | null, options?: ScanOptions) => {
     try {
-      await startScan(libraryId);
+      await startScan(libraryId, options);
+      if (options?.refresh_metadata) notify("Refreshing posters & metadata for every library", "success");
     } catch (cause) {
       notify(errorMessage(cause, "Couldn't start the scan."), "error");
     }
@@ -203,10 +205,20 @@ function LibrariesSection() {
       description="Folders Bopfin scans for movies, shows and music."
       action={
         isAdmin && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button type="button" className="btn btn-outline cursor-pointer" disabled={scanning} onClick={() => void runScan(null)}>
               <RefreshCw className={cx("size-4", scanning && "animate-spin")} aria-hidden />
               {scanning ? "Scanning…" : "Scan all"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline cursor-pointer"
+              disabled={scanning}
+              onClick={() => void runScan(null, { refresh_metadata: true })}
+              title="Look up posters, backdrops, descriptions and episode stills again for every library"
+            >
+              <Images className="size-4" aria-hidden />
+              Refresh posters &amp; metadata
             </button>
             <button type="button" className="btn btn-primary cursor-pointer" onClick={() => setAdding((open) => !open)}>
               <FolderPlus className="size-4" aria-hidden />
@@ -695,10 +707,36 @@ function MetadataSection({ settings, save }: { settings: Settings; save: SaveSet
     setBusy(false);
   };
 
+  const online = settings.online_metadata ?? true;
+
   return (
-    <Section icon={KeyRound} title="Metadata" description="A TMDB API key unlocks posters, backdrops, synopses, ratings and genres.">
+    <Section icon={KeyRound} title="Metadata" description="Posters, backdrops, synopses, ratings and episode details for your movies and shows.">
+      <div className="mb-6 flex items-start justify-between gap-4 rounded-xl border border-edge bg-soft p-4">
+        <div>
+          <div id="online-metadata-label" className="text-sm font-semibold text-ink">
+            Automatic posters &amp; metadata
+          </div>
+          <p id="online-metadata-hint" className="mt-1 text-xs leading-snug text-muted">
+            Official movie and TV posters, backdrops, synopses and episode stills are fetched automatically from TVMaze, IMDb, Wikipedia and AniList — no API key required. Artwork and .nfo files next to your media always win. A TMDB key below is optional.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={online}
+          aria-labelledby="online-metadata-label"
+          aria-describedby="online-metadata-hint"
+          onClick={() => void save({ online_metadata: !online }, online ? "Automatic posters & metadata turned off" : "Automatic posters & metadata turned on — they arrive with the next scan")}
+          className={cx(
+            "relative mt-0.5 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition",
+            online ? "border-primary bg-primary" : "border-edge bg-card",
+          )}
+        >
+          <span className={cx("inline-block size-4 rounded-full shadow-card transition", online ? "translate-x-6 bg-on-primary" : "translate-x-1 bg-muted")} aria-hidden />
+        </button>
+      </div>
       <div className="mb-4">
-        <Pill tone={settings.tmdb_api_key_set ? "lossless" : "hires"}>{settings.tmdb_api_key_set ? "TMDB key configured" : "No TMDB key — using built-in artwork"}</Pill>
+        <Pill tone={settings.tmdb_api_key_set ? "lossless" : "hires"}>{settings.tmdb_api_key_set ? "TMDB key configured" : "No TMDB key (optional)"}</Pill>
       </div>
       <form onSubmit={(event) => void submit(event)} className="flex flex-wrap gap-2">
         <input

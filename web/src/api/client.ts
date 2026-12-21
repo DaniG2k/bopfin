@@ -20,6 +20,7 @@ import type {
   PlaylistInput,
   ProgressUpdate,
   ReshuffleRequest,
+  ScanOptions,
   ScanStatus,
   SearchResults,
   Settings,
@@ -211,8 +212,8 @@ export const api = {
   createLibrary: (body: LibraryInput) =>
     post<{ library: Library }>("/libraries", body).then((r) => r.library),
   deleteLibrary: (libraryId: string) => del(`/libraries/${id(libraryId)}`),
-  startScan: (libraryId: string | null) =>
-    post<{ started: boolean }>("/libraries/scan", { library_id: libraryId }),
+  startScan: (libraryId: string | null, options: ScanOptions = {}) =>
+    post<{ started: boolean }>("/libraries/scan", { library_id: libraryId, ...options }),
   scanStatus: (signal?: AbortSignal) => get<ScanStatus>("/libraries/scan/status", { signal }),
   settings: (signal?: AbortSignal) => get<Settings>("/settings", { signal }),
   updateSettings: (patch: SettingsPatch) => request<Settings | undefined>("PATCH", "/settings", { body: patch }),

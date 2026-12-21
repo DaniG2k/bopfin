@@ -33,4 +33,5 @@ export const icons = {
   windows: '<svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 3.8 10.5 2.6V11H2ZM12 2.4 22 1v10H12ZM2 12.5h8.5v8.4L2 19.7ZM12 12.5h10V23l-10-1.8Z"/></svg>',
   docker: stroke('<path d="M2 12h14q2 0 2-4 2 0 2 2h3q-1 3-4 3-2 7-10 7-6 0-7-8ZM4 12V9h12v3M7 12V6h6v6m-3 0V3h3v3"/>',1.4),
   arrowUp: stroke('<path d="M12 19V5M6 11l6-6 6 6"/>', 2.1),
+  tag: stroke('<path d="M7.5 7.5h.01M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592-5.592a2.41 2.41 0 0 0 0-3.408l-7.71-7.71A2 2 0 0 0 11.172 3H6a3 3 0 0 0-3 3Z"/>', 1.8),
 };

@@ -102,6 +102,10 @@ pub async fn remove(_: Admin, State(app): State<AppState>, PathId(id): PathId<Id
 #[derive(Default, Deserialize)]
 pub struct ScanRequest {
     library_id: Option<Id>,
+    /// Look posters, backdrops and descriptions up online again, also for items that were
+    /// looked up before.
+    #[serde(default)]
+    refresh_metadata: bool,
 }
 
 pub async fn scan(
@@ -116,7 +120,13 @@ pub async fn scan(
             })
             .await?;
     }
-    scanner::start(&app, request.library_id.map(|id| id.0));
+    let job = request.library_id.map(|id| id.0);
+    if request.refresh_metadata {
+        let app = app.clone();
+        tokio::task::spawn_blocking(move || scanner::refresh_metadata(&app, job)).await??;
+    } else {
+        scanner::start(&app, job);
+    }
     Ok((StatusCode::ACCEPTED, Json(json!({ "started": true }))))
 }
 

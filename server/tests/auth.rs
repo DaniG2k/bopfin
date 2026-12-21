@@ -352,13 +352,14 @@ async fn settings_are_validated_and_persisted() {
         settings,
         json!({ "server_name": "Test", "tmdb_api_key_set": false, "transcode_hw_accel": "auto", "max_transcode_jobs": 3,
                 "background_preset": "default", "background_url": null,
-                "has_custom_background": false, "custom_background_url": null })
+                "has_custom_background": false, "custom_background_url": null, "online_metadata": true })
     );
-    let patch = json!({ "server_name": "Den", "tmdb_api_key": "secret", "transcode_hw_accel": "vaapi", "max_transcode_jobs": 5 });
+    let patch = json!({ "server_name": "Den", "tmdb_api_key": "secret", "transcode_hw_accel": "vaapi", "max_transcode_jobs": 5,
+                        "online_metadata": false });
     let (status, body) = s.call(Method::PATCH, "/settings", Some(patch)).await;
     let want = json!({ "server_name": "Den", "tmdb_api_key_set": true, "transcode_hw_accel": "vaapi", "max_transcode_jobs": 5,
                        "background_preset": "default", "background_url": null,
-                       "has_custom_background": false, "custom_background_url": null });
+                       "has_custom_background": false, "custom_background_url": null, "online_metadata": false });
     assert_eq!((status.as_u16(), &body), (200, &want));
     assert_eq!(s.get("/settings").await, want);
     for bad in
@@ -368,6 +369,7 @@ async fn settings_are_validated_and_persisted() {
     }
     let stored = bopfin_server::settings::Settings::load(&s.app.db.conn().unwrap()).unwrap();
     assert_eq!((stored.server_name.as_str(), stored.tmdb_api_key.as_deref()), ("Den", Some("secret")));
+    assert!(!stored.online_metadata);
     let (_, body) = s.call(Method::PATCH, "/settings", Some(json!({ "tmdb_api_key": "" }))).await;
     assert_eq!((&body["tmdb_api_key_set"], &body["server_name"]), (&json!(false), &json!("Den")));
 }

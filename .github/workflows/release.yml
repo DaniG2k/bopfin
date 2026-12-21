@@ -35,6 +35,25 @@ jobs:
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
+      - name: Checkout tag for version check
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ steps.version.outputs.tag }}
+          persist-credentials: false
+
+      - name: Verify Cargo.toml matches release tag
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          EXPECTED="${TAG#v}"
+          ACTUAL="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
+          if [[ "$ACTUAL" != "$EXPECTED" ]]; then
+            echo "::error::Tag ${TAG} does not match Cargo.toml workspace version (${ACTUAL})"
+            exit 1
+          fi
+
   build-web:
     name: Build Embedded Web UI
     needs: version

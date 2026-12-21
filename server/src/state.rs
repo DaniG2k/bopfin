@@ -18,6 +18,7 @@ use crate::{
     auth::LoginLimiter,
     db::Db,
     ffmpeg::{Ffmpeg, HwAccel},
+    providers,
     scanner::ScanManager,
     settings::{HwAccelSetting, Settings},
     shuffle::ShuffleStore,
@@ -69,10 +70,22 @@ pub struct Config {
     /// Seconds after which an unused video transcode is stopped.
     #[arg(long, global = true, env = var!("TRANSCODE_IDLE_SECS"), default_value_t = 120, hide = true)]
     pub transcode_idle_secs: u64,
-    #[arg(long, global = true, env = var!("TMDB_API_URL"), default_value = "https://api.themoviedb.org/3", hide = true)]
+    #[arg(long, global = true, env = var!("TMDB_API_URL"), default_value = providers::TMDB_API_URL, hide = true)]
     pub tmdb_api_url: String,
-    #[arg(long, global = true, env = var!("TMDB_IMAGE_URL"), default_value = "https://image.tmdb.org/t/p", hide = true)]
+    #[arg(long, global = true, env = var!("TMDB_IMAGE_URL"), default_value = providers::TMDB_IMAGE_URL, hide = true)]
     pub tmdb_image_url: String,
+    /// Fetch posters, backdrops and descriptions online without an API key (true or false).
+    /// Overrides the setting of the same name.
+    #[arg(long, global = true, env = var!("ONLINE_METADATA"), value_parser = clap::builder::BoolishValueParser::new())]
+    pub online_metadata: Option<bool>,
+    #[arg(long, global = true, env = var!("TVMAZE_API_URL"), default_value = providers::TVMAZE_URL, hide = true)]
+    pub tvmaze_api_url: String,
+    #[arg(long, global = true, env = var!("IMDB_SUGGEST_URL"), default_value = providers::IMDB_SUGGEST_URL, hide = true)]
+    pub imdb_suggest_url: String,
+    #[arg(long, global = true, env = var!("WIKIPEDIA_API_URL"), default_value = providers::WIKIPEDIA_URL, hide = true)]
+    pub wikipedia_api_url: String,
+    #[arg(long, global = true, env = var!("ANILIST_API_URL"), default_value = providers::ANILIST_URL, hide = true)]
+    pub anilist_api_url: String,
     /// Reverse proxies whose X-Forwarded-For header is believed, as comma-separated addresses
     /// and CIDR networks, such as 127.0.0.0/8,::1,172.16.0.0/12. Empty to trust none.
     #[arg(long, global = true, env = var!("TRUSTED_PROXIES"), default_value = "127.0.0.0/8,::1",
@@ -178,6 +191,11 @@ impl AppState {
         })))
     }
 
+    /// Whether posters and descriptions are looked up online without an API key.
+    pub fn online_metadata(&self) -> bool {
+        self.config.online_metadata.unwrap_or_else(|| self.settings.read().online_metadata)
+    }
+
     /// The encoder family to use right now; may block while detection runs.
     pub fn hw_accel(&self) -> HwAccel {
         let setting = self.settings.read().transcode_hw_accel;
@@ -243,6 +261,15 @@ mod tests {
         assert!(loopback(&config) && config.trusted_proxies.matches("172.17.0.1".parse().unwrap()));
         assert!(!parse(&["--trusted-proxies", ""]).trusted_proxies.matches("127.0.0.1".parse().unwrap()));
         assert!(Config::try_parse_from(["bopfin", "--trusted-proxies", "10.0.0.0/99"]).is_err());
+    }
+
+    #[test]
+    fn online_metadata_can_be_forced_either_way() {
+        assert_eq!(parse(&[]).online_metadata, None);
+        for (value, want) in [("false", false), ("0", false), ("true", true), ("yes", true)] {
+            assert_eq!(parse(&["--online-metadata", value]).online_metadata, Some(want), "{value}");
+        }
+        assert!(Config::try_parse_from(["bopfin", "--online-metadata", "maybe"]).is_err());
     }
 
     #[test]

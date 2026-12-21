@@ -12,6 +12,8 @@ export const pages = {
   '/compare': 'vs Jellyfin & Emby',
 };
 export const DOCS_URL = 'https://docs.bopfin.com';
+export const VERSION = __BOPFIN_VERSION__;
+export const CHANGELOG_URL = `${GITHUB_URL}/blob/main/CHANGELOG.md`;
 export type Page = keyof typeof pages;
 export const themes = ['light', 'system', 'dark'] as const;
 
@@ -20,7 +22,7 @@ const brand = (uid: string): string => `<a class="brand" href="/">${sharkMark(ui
 
 export function navigation(page: Page, theme: string): string {
   return `<header class="nav wrap">
-    ${brand('nav')}
+    <div class="brand-group">${brand('nav')}<a class="version-pill nav-version" href="${CHANGELOG_URL}" target="_blank" rel="noopener noreferrer" title="Bopfin v${VERSION} release notes">v${VERSION}</a></div>
     <nav aria-label="Main"><span class="glide-pill nav-pill" aria-hidden="true"></span>${Object.entries(pages)
       .map(([url, label]) => `<a href="${url}" ${url === page ? 'aria-current="page"' : ''}>${label}</a>`)
       .join('')}<a href="${DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a></nav>
@@ -36,7 +38,7 @@ export function navigation(page: Page, theme: string): string {
   </header>`;
 }
 
-export const footer = `<footer class="wrap">${brand('foot')}<span>Open source · MIT License · Made by <a href="https://danielepestilli.com" target="_blank" rel="noopener noreferrer">Daniele</a></span>
+export const footer = `<footer class="wrap">${brand('foot')}<span><a class="footer-version" href="${CHANGELOG_URL}" target="_blank" rel="noopener noreferrer" title="Bopfin v${VERSION} release notes">Bopfin v${VERSION}</a> · Open source · MIT License · Made by <a href="https://danielepestilli.com" target="_blank" rel="noopener noreferrer">Daniele</a></span>
   <a href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">${icons.github} GitHub ${icons.external}</a></footer>
   <button type="button" class="back-to-top" data-action="back-to-top" aria-label="Back to top" title="Back to top" tabindex="-1">${icons.arrowUp}<span>Top</span></button>`;
 

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, api, onUnauthorized } from "../api/client";
-import type { ScanStatus, SetupRequest, SystemStatus, User } from "../api/types";
+import type { ScanOptions, ScanStatus, SetupRequest, SystemStatus, User } from "../api/types";
 import { resetFavoritesCache } from "../lib/favorites";
 import { resetPlaylists } from "../lib/playlists";
 
@@ -33,7 +33,7 @@ interface AuthContextValue {
   refreshSystem: () => Promise<void>;
   /** Applies a change to `system` right away, ahead of the next `refreshSystem`. */
   patchSystem: (patch: Partial<SystemStatus>) => void;
-  startScan: (libraryId: string | null) => Promise<void>;
+  startScan: (libraryId: string | null, options?: ScanOptions) => Promise<void>;
   bumpLibrary: () => void;
 }
 
@@ -186,8 +186,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setPhase("login");
   }, []);
 
-  const startScan = useCallback(async (libraryId: string | null) => {
-    await api.startScan(libraryId);
+  const startScan = useCallback(async (libraryId: string | null, options?: ScanOptions) => {
+    await api.startScan(libraryId, options);
     // Show the indicator immediately; the poller replaces this with real numbers.
     scanningRef.current = true;
     setScan((previous) => ({

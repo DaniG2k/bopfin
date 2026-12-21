@@ -1,11 +1,9 @@
 //! Optional metadata lookups on TMDB, used only when an administrator configured a key.
 
-use std::{io::Read, time::Duration};
+use std::time::Duration;
 
 use anyhow::Context;
 use serde::{Deserialize, de::DeserializeOwned};
-
-const IMAGE_LIMIT: u64 = 16 * 1024 * 1024;
 
 pub struct Tmdb {
     agent: ureq::Agent,
@@ -112,11 +110,10 @@ impl Tmdb {
         id.map(|id| self.get(&format!("/{}/{id}", kind.path()), &[])).transpose()
     }
 
-    pub fn image(&self, size: &str, path: &str) -> anyhow::Result<Vec<u8>> {
-        let mut response = self.agent.get(format!("{}/{size}{path}", self.images)).call()?;
-        let mut data = Vec::new();
-        response.body_mut().as_reader().take(IMAGE_LIMIT).read_to_end(&mut data)?;
-        Ok(data)
+    /// Where a picture is; downloading it is up to [`crate::providers::Http::image`], which
+    /// checks the host.
+    pub fn image_url(&self, size: &str, path: &str) -> String {
+        format!("{}/{size}{path}", self.images)
     }
 }
 

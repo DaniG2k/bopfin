@@ -104,6 +104,8 @@ export interface Settings {
   has_custom_background?: boolean;
   /** Admin-only address of that image, served even while another background is active. */
   custom_background_url?: string | null;
+  /** Posters, backdrops and descriptions fetched online without an API key. Absent on older servers. */
+  online_metadata?: boolean;
 }
 
 export interface SettingsPatch {
@@ -113,6 +115,13 @@ export interface SettingsPatch {
   max_transcode_jobs?: number;
   /** `custom` is only accepted once an image was uploaded. */
   background_preset?: BackgroundPreset;
+  online_metadata?: boolean;
+}
+
+/** Extra options for `POST /libraries/scan`. */
+export interface ScanOptions {
+  /** Look posters, backdrops and episode details up online again, also for items looked up before. */
+  refresh_metadata?: boolean;
 }
 
 export interface BackdropUpload {

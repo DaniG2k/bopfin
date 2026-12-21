@@ -229,7 +229,7 @@ impl Scan<'_> {
                          fingerprint = excluded.fingerprint, tmdb_id = excluded.tmdb_id, title = excluded.title,
                          sort_title = excluded.sort_title, overview = excluded.overview, year = excluded.year,
                          rating = excluded.rating, content_rating = excluded.content_rating, genres = excluded.genres,
-                         poster_art = excluded.poster_art, backdrop_art = excluded.backdrop_art
+                         poster_art = excluded.poster_art, backdrop_art = excluded.backdrop_art, online_checked = 0
                      RETURNING id",
                 )?
                 .query_row(
@@ -316,7 +316,7 @@ impl Scan<'_> {
                      hdr = iif(?31, excluded.hdr, hdr),
                      container = excluded.container, file_size = excluded.file_size,
                      poster_art = excluded.poster_art, backdrop_art = excluded.backdrop_art,
-                     thumb_art = excluded.thumb_art
+                     thumb_art = excluded.thumb_art, online_checked = 0
                  RETURNING id",
             )?
             .query_row(
@@ -402,7 +402,8 @@ impl Scan<'_> {
         Ok(())
     }
 
-    /// Grabs a frame for every item that has no image of its own yet.
+    /// Grabs a frame for every episode without a still, and every movie that lacks a poster or a
+    /// backdrop, so that each has a picture in landscape format.
     pub(super) fn extract_thumbnails(&self) -> anyhow::Result<()> {
         if !self.app.ffmpeg.available {
             return Ok(());
@@ -413,7 +414,9 @@ impl Scan<'_> {
             .conn()?
             .prepare(
                 "SELECT id, path, runtime_sec FROM media_items
-                 WHERE library_id = ?1 AND thumb_art IS NULL AND (kind = 'episode' OR poster_art IS NULL) ORDER BY id DESC",
+                 WHERE library_id = ?1 AND thumb_art IS NULL
+                     AND (kind = 'episode' OR poster_art IS NULL OR backdrop_art IS NULL)
+                 ORDER BY id DESC",
             )?
             .query_map([self.library], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
             .collect::<Result<_, _>>()?;
@@ -466,9 +469,7 @@ fn find_sidecars<'t>(tree: &'t Tree, dir: &str, file: &FileInfo, dedicated: bool
         ..Default::default()
     };
     if episode {
-        // The plain `<episode>.jpg` is a still; posters belong to the show.
-        sidecars.thumb =
-            named(&["-thumb", ".thumb", ""]).or_else(|| tree.dirs.get(&parser::join(dir, "metadata"))?.image(&[stem]));
+        sidecars.thumb = episode_thumb(tree, dir, stem);
     } else {
         sidecars.poster =
             named(&["-poster", ".poster", "-cover", ""]).or_else(|| generic(&POSTERS, ImageKind::Primary));
@@ -477,6 +478,21 @@ fn find_sidecars<'t>(tree: &'t Tree, dir: &str, file: &FileInfo, dedicated: bool
         sidecars.thumb = named(&["-thumb", ".thumb"]).or_else(|| generic(&["thumb", "landscape"], ImageKind::Thumb));
     }
     sidecars
+}
+
+/// The still next to an episode: the plain `<episode>.jpg`, as posters belong to the show.
+fn episode_thumb<'t>(tree: &'t Tree, dir: &str, stem: &str) -> Option<&'t FileInfo> {
+    let entry = tree.dirs.get(dir)?;
+    let stems = ["-thumb", ".thumb", ""].map(|suffix| format!("{stem}{suffix}"));
+    entry
+        .image(&stems.each_ref().map(String::as_str))
+        .or_else(|| tree.dirs.get(&parser::join(dir, "metadata"))?.image(&[stem]))
+}
+
+/// True when the episode at `rel` has a still of its own, which nothing found online replaces.
+pub(super) fn has_local_thumb(tree: &Tree, rel: &str) -> bool {
+    let (dir, name) = parser::split_dir(rel);
+    episode_thumb(tree, dir, parser::split_ext(name).0).is_some()
 }
 
 fn find_subtitles<'t>(tree: &'t Tree, dir: &str, stem: &str, dedicated: bool) -> Vec<(&'t FileInfo, String)> {

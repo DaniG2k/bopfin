@@ -104,9 +104,32 @@ impl ScanManager {
 /// Queues a scan. Starts the worker unless it is already running, in which case the job
 /// is picked up next; duplicates of a running or queued job are dropped.
 pub fn start(app: &AppState, job: Job) {
+    enqueue(app, job, false);
+}
+
+/// Forgets which items of a library (or of all) were looked up online and queues a scan that
+/// looks them up again. Runs after a scan of the same library that is already under way.
+pub fn refresh_metadata(app: &AppState, job: Job) -> anyhow::Result<()> {
+    let mut conn = app.db.conn()?;
+    let tx = write_tx(&mut conn)?;
+    for table in ["media_items", "shows"] {
+        tx.execute(
+            &format!(
+                "UPDATE {table} SET online_checked = 0, tmdb_id = nullif(tmdb_id, 0)
+                 WHERE ?1 IS NULL OR library_id = ?1"
+            ),
+            [job],
+        )?;
+    }
+    tx.commit()?;
+    enqueue(app, job, true);
+    Ok(())
+}
+
+fn enqueue(app: &AppState, job: Job, after_current: bool) {
     let scan = &app.scan;
     let mut state = scan.state.lock();
-    if state.current == Some(job) || state.queue.contains(&job) {
+    if (state.current == Some(job) && !after_current) || state.queue.contains(&job) {
         return;
     }
     state.queue.push_back(job);
@@ -206,7 +229,7 @@ impl Scan<'_> {
         match kind {
             LibraryKind::Movies | LibraryKind::Tv => {
                 self.scan_videos(kind, &tree)?;
-                self.fetch_online(kind)?;
+                self.fetch_online(kind, &tree)?;
                 self.extract_thumbnails()
             }
             LibraryKind::Music => self.scan_music(&tree),

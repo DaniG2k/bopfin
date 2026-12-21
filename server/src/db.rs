@@ -119,7 +119,7 @@ pub fn fts_query(input: &str) -> Option<String> {
 }
 
 fn migrate(conn: &mut Connection) -> anyhow::Result<()> {
-    let migrations = [schema_v1(), SCHEMA_V2.to_owned()];
+    let migrations = [schema_v1(), SCHEMA_V2.to_owned(), SCHEMA_V3.to_owned()];
     let current = conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))? as usize;
     anyhow::ensure!(
         current <= migrations.len(),
@@ -168,6 +168,7 @@ fn schema_v1() -> String {
 //
 // `path` columns are relative to the library root. `tmdb_id` is NULL until a lookup was
 // attempted, negative when only the id is known (from an NFO) and 0 when nothing was found; `thumb_art` is '' when extraction failed.
+// The keyless sources keep track in `online_checked` instead (from schema 3 on).
 const SCHEMA_V1: &str = "
 CREATE TABLE users (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -408,6 +409,13 @@ const SCHEMA_V2: &str = "
 INSERT OR IGNORE INTO settings (key, value) SELECT 'initialized', '1' WHERE EXISTS (SELECT 1 FROM users);
 ";
 
+// Whether the keyless online sources were asked about an item. Existing libraries start at 0,
+// so their next scan fills in posters and descriptions without being added again.
+const SCHEMA_V3: &str = "
+ALTER TABLE shows ADD COLUMN online_checked INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE media_items ADD COLUMN online_checked INTEGER NOT NULL DEFAULT 0;
+";
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -441,6 +449,31 @@ mod tests {
                 |r| r.get::<_, bool>(0),
             );
             assert_eq!(marked.unwrap(), want);
+        }
+    }
+
+    #[test]
+    fn existing_items_are_not_yet_checked_online() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        let mut conn = Connection::open(&path).unwrap();
+        configure(&mut conn).unwrap();
+        conn.execute_batch(&schema_v1()).unwrap();
+        conn.execute_batch(SCHEMA_V2).unwrap();
+        conn.pragma_update(None, "user_version", 2).unwrap();
+        conn.execute_batch(
+            "INSERT INTO libraries (name, kind, path, created_at) VALUES ('TV', 'tv', '/tv', '');
+             INSERT INTO shows (library_id, match_key, fingerprint, title, sort_title, added_at)
+                 VALUES (1, 'x', '', 'X', 'X', '');",
+        )
+        .unwrap();
+        drop(conn);
+        for _ in 0..2 {
+            let db = Db::open(&path).unwrap();
+            let conn = db.conn().unwrap();
+            let checked: i64 = conn.query_row("SELECT online_checked FROM shows", [], |r| r.get(0)).unwrap();
+            assert_eq!(checked, 0);
+            assert_eq!(conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap(), 3);
         }
     }
 

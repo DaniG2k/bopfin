@@ -46,7 +46,12 @@ impl Server {
     pub async fn with_args(extra: &[&str]) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path().join("data");
-        let args = ["bopfin", "--data-dir", data.to_str().unwrap()];
+        let mut args = vec!["bopfin", "--data-dir", data.to_str().unwrap()];
+        // Tests never reach out to the internet, unless they bring stand-ins for every source.
+        let stand_ins = ["--tvmaze-api-url", "--imdb-suggest-url", "--wikipedia-api-url", "--anilist-api-url"];
+        if !extra.contains(&"--online-metadata") && !stand_ins.iter().all(|arg| extra.contains(arg)) {
+            args.extend(["--online-metadata", "false"]);
+        }
         let config = Config::parse_from(args.iter().chain(extra));
         let app = AppState::new(config).unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

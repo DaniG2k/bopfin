@@ -9,6 +9,8 @@ const themes = ['light', 'system', 'dark'] as const;
 const system = matchMedia('(prefers-color-scheme: dark)');
 const mobile = matchMedia('(max-width: 860px)');
 const get = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+const version = __BOPFIN_VERSION__;
+const changelog = `${repo}/blob/main/CHANGELOG.md`;
 const brand = (id: string) => `<a class="brand" href="https://bopfin.com">${sharkMark(id)}bopfin <em>docs</em></a>`;
 const github = `href="${repo}" target="_blank" rel="noopener noreferrer"`;
 
@@ -16,7 +18,7 @@ get('#app').innerHTML = `
   <a class="skip" href="#guide">Skip to guide</a>
   <header class="nav content">
     <button class="menu" aria-label="Open guides" aria-haspopup="dialog">${icons.menu}</button>
-    ${brand('nav')}
+    <div class="brand-group">${brand('nav')}<a class="version-pill nav-version" href="${changelog}" target="_blank" rel="noopener noreferrer" title="Bopfin v${version} release notes">v${version}</a></div>
     <div class="tools">
       <div class="switch theme" role="group" aria-label="Theme">
         <span class="theme-thumb" aria-hidden="true"></span>
@@ -31,6 +33,7 @@ get('#app').innerHTML = `
   <div class="layout content">
     <aside>
       <div class="sidebar">
+        <a class="version-pill docs-version" href="${changelog}" target="_blank" rel="noopener noreferrer" title="Bopfin v${version} release notes">${icons.tag} Bopfin v${version}</a>
         <label class="search">${icons.search}<input type="search" placeholder="Search docs" aria-label="Search docs" autocomplete="off" aria-keyshortcuts="Meta+k Control+k"><kbd>⌘ K</kbd></label>
         <nav class="guides" aria-label="Documentation">
           <h2>Guides</h2>
@@ -45,7 +48,7 @@ get('#app').innerHTML = `
     <main id="guide" tabindex="-1"></main>
   </div>
   <dialog aria-label="Guides"><div class="drawer-head">Documentation<button aria-label="Close guides">${icons.cross}</button></div></dialog>
-  <footer class="content">${brand('foot')}<span>Open source · MIT License · Made by ${external('https://danielepestilli.com', 'Daniele')}</span>
+  <footer class="content">${brand('foot')}<span><a class="footer-version" href="${changelog}" target="_blank" rel="noopener noreferrer" title="Bopfin v${version} release notes">Bopfin v${version}</a> · Open source · MIT License · Made by ${external('https://danielepestilli.com', 'Daniele')}</span>
     <a ${github}>${icons.github} GitHub ${icons.external}</a></footer>
   <button type="button" class="back-to-top" data-action="back-to-top" aria-label="Back to top" title="Back to top" tabindex="-1">${icons.arrowUp}<span>Top</span></button>`;
 

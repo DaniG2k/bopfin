@@ -11,6 +11,7 @@ pub mod models;
 pub mod nfo;
 pub mod parser;
 pub mod paths;
+pub mod providers;
 pub mod queries;
 pub mod scanner;
 pub mod server;
