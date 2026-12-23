@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type Hls from "hls.js";
 import {
+  Airplay,
   ArrowLeft,
   Captions,
   Check,
@@ -19,17 +20,28 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { api, errorMessage, isAbort, subtitleUrl, videoStreamUrl } from "../api/client";
-import type { HlsQuality, HlsSession, MediaStreamInfo } from "../api/types";
+import { ApiError, api, errorMessage, fetchHlsPlaylist, isAbort, keepHlsAlive, subtitleUrl, videoStreamUrl } from "../api/client";
+import type { AirplayLinkRequest, HlsQuality, HlsSession, MediaStreamInfo } from "../api/types";
+import { isAirPlaying, supportsAirPlay, useAirPlay } from "../lib/airplay";
 import { channelsLabel, clamp, codecLabel, containerLabel, episodeCode, formatClock, languageName } from "../lib/format";
 import { isTypingTarget, readStored, useAsync, useKeydown, useScrollLock, writeStored } from "../lib/hooks";
+import { decideEnd, needsKeepAlive, progressCompleted } from "../lib/nativeHls";
 import { hlsQualitiesFor, needsTranscode } from "../lib/playback";
+import { RecoveryBudget } from "../lib/recovery";
 import { activeCueText, parseVtt, type Cue } from "../lib/vtt";
 import { useVideoPlayer, type VideoSession } from "../context/VideoPlayerContext";
 import { MediaArt } from "./MediaArt";
 import { Scrubber, Spinner, cx, useEscape } from "./ui";
 
 const PROGRESS_SYNC_MS = 5000;
+const HLS_MIME = "application/vnd.apple.mpegurl";
+/**
+ * How often to check whether the server needs to hear from a native HLS stream. It ends sessions
+ * that nobody has fetched anything from for `--transcode-idle-secs`, two minutes by default.
+ */
+const HLS_KEEP_ALIVE_MS = 30_000;
+/** Holding an arrow key must not start a transcoder per keystroke. */
+const SEEK_DEBOUNCE_MS = 350;
 const HUD_IDLE_MS = 3000;
 const SEEK_STEP_SEC = 10;
 /** Offer the next episode once this little of the current one remains. */
@@ -52,11 +64,22 @@ interface StreamRequest {
   audioTrack: number | null;
   /** Position (title timeline) the stream should begin at. */
   startSec: number;
+  /** False to come back to a video that was paused. */
+  autoplay: boolean;
   /** Bumped to force a fresh session with otherwise identical settings. */
   attempt: number;
 }
 
 const noop = () => undefined;
+
+/** Media time up to which playback can go on without loading anything. */
+function bufferedEnd(video: HTMLVideoElement): number {
+  const { buffered, currentTime } = video;
+  for (let i = 0; i < buffered.length; i++) {
+    if (buffered.start(i) <= currentTime + 0.5 && buffered.end(i) >= currentTime) return buffered.end(i);
+  }
+  return currentTime;
+}
 
 function trackLabel(stream: MediaStreamInfo, ordinal: number): string {
   const name = languageName(stream.language) ?? stream.title ?? `Track ${ordinal}`;
@@ -87,6 +110,7 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
     quality: "original",
     audioTrack: null,
     startSec: session.startSec,
+    autoplay: true,
     attempt: 0,
   }));
   const requestRef = useRef(request);
@@ -110,6 +134,7 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
   const [fullscreen, setFullscreen] = useState(false);
   const [hudAwake, setHudAwake] = useState(true);
   const [menu, setMenu] = useState<"tracks" | "settings" | null>(null);
+  const [airPlayLinked, setAirPlayLinked] = useState(false);
 
   const [subtitleIndex, setSubtitleIndex] = useState<number | null>(null);
   const [cues, setCues] = useState<Cue[] | null>(null);
@@ -124,13 +149,27 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
   const rateRef = useRef(1);
   const startedRef = useRef(false);
   const completedRef = useRef(false);
-  const nativeHlsRef = useRef(false);
-  const activeSessionRef = useRef<string | null>(null);
+  /** Playlist the browser plays without hls.js, if it does. */
+  const nativePlaylistRef = useRef<string | null>(null);
+  /** The stream was loaded from an AirPlay link, which may expire during a long break. */
+  const linkedRef = useRef(false);
+  /** Ends the current stream on the server and in the browser. */
+  const teardownRef = useRef<() => void>(noop);
+  /** The current stream broke or was torn down: only a restart gets the video going again. */
+  const streamLostRef = useRef(false);
+  const [recovery] = useState(() => new RecoveryBudget());
+  /** The title has ended or failed for good. */
+  const overRef = useRef(false);
+  overRef.current = ended || status === "error";
+  const endedRef = useRef(false);
+  endedRef.current = ended;
   const hudTimer = useRef(0);
   const restartTimer = useRef(0);
-  /** True while a debounced session restart is queued: the old session keeps ticking and must not overwrite the seek target. */
+  /** True while a session restart is queued: the old session keeps ticking and must not overwrite the seek target. */
   const seekPendingRef = useRef(false);
   const noticeTimer = useRef(0);
+
+  const airPlay = useAirPlay(videoRef);
 
   const detail = useAsync((signal) => api.media(item.id, signal), [item.id]);
   const streams = detail.data?.streams;
@@ -163,7 +202,7 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
           {
             position_sec: Math.floor(positionRef.current),
             duration_sec: total > 0 ? Math.round(total) : null,
-            completed: completedRef.current ? true : null,
+            completed: progressCompleted(completedRef.current, nativePlaylistRef.current !== null),
           },
           options.keepalive,
         )
@@ -178,20 +217,48 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
     return () => window.clearInterval(timer);
   }, [playing, syncProgress]);
 
-  // Final sync when the player closes, and when the tab itself goes away.
+  // ── Stream lifecycle ───────────────────────────────────────────────────────
+
+  /** Replaces the current stream with a new one that carries on from the same position. */
+  const restart = useCallback((patch: Partial<Omit<StreamRequest, "startSec" | "attempt">> = {}) => {
+    setRequest((current) => ({ ...current, autoplay: true, ...patch, startSec: positionRef.current, attempt: current.attempt + 1 }));
+  }, []);
+
+  const queueRestart = useCallback(
+    (delayMs: number) => {
+      setWaiting(true);
+      seekPendingRef.current = true;
+      window.clearTimeout(restartTimer.current);
+      restartTimer.current = window.setTimeout(() => restart(), delayMs);
+    },
+    [restart],
+  );
+
+  // Final sync when the player closes, and when the tab itself goes away. A page that goes into
+  // the back/forward cache may never return, so its stream ends as well and starts anew if it does.
   useEffect(() => {
+    let wasPlaying = true;
     const onPageHide = () => {
+      const video = videoRef.current;
+      // Before anything has loaded, the element is paused no matter what is about to happen.
+      wasPlaying = video && video.readyState > 0 ? !video.paused : requestRef.current.autoplay;
       syncProgress({ keepalive: true });
-      if (activeSessionRef.current) void api.hlsStop(activeSessionRef.current, true).catch(noop);
+      window.clearTimeout(restartTimer.current);
+      streamLostRef.current = true;
+      teardownRef.current();
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      // The end screen needs no stream. Seeking or playing again starts one.
+      if (event.persisted && streamLostRef.current && !endedRef.current) restart({ autoplay: wasPlaying });
     };
     window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
     return () => {
       window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
       syncProgress({ keepalive: true });
     };
-  }, [syncProgress]);
-
-  // ── Stream lifecycle ───────────────────────────────────────────────────────
+  }, [restart, syncProgress]);
 
   const computeDuration = useCallback(() => {
     const video = videoRef.current;
@@ -209,19 +276,26 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
     let disposed = false;
     let hls: Hls | null = null;
     let sessionId: string | null = null;
+    let linkToken: string | null = null;
     let retryTimer = 0;
+    let keepAliveTimer = 0;
 
     setStatus("loading");
     setWaiting(true);
     setErrorText(null);
     setEnded(false);
     setHlsInfo(null);
-    nativeHlsRef.current = false;
+    nativePlaylistRef.current = null;
+    linkedRef.current = false;
+    setAirPlayLinked(false);
     seekPendingRef.current = false;
+    streamLostRef.current = false;
+    recovery.interrupt();
 
     const begin = () => {
       video.playbackRate = rateRef.current;
-      video.play().catch(() => setPlaying(false));
+      if (!request.autoplay) setPlaying(false);
+      else video.play().catch(() => setPlaying(false));
     };
     const fail = (message: string) => {
       if (disposed) return;
@@ -230,16 +304,55 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
     };
 
     let onMetadata: (() => void) | null = null;
+    const loadNatively = (url: string, onReady: () => void) => {
+      onMetadata = onReady;
+      video.addEventListener("loadedmetadata", onReady, { once: true });
+      video.src = url;
+      video.load();
+    };
+
+    // An Apple TV fetches the stream by itself and has no session cookie, so WebKit gets a
+    // link of its own for each stream. It has to be there from the start: the picker only opens
+    // during a tap, and AirPlay can be started from Control Center as well.
+    const airPlayCapable = supportsAirPlay(video);
+    /** A link for receivers, or `ownUrl`, which only this browser can load, if there is none to be had. */
+    const linkOr = async (ownUrl: string, body: AirplayLinkRequest) => {
+      try {
+        // Never aborted: the server may have made the link already, and without the token nobody
+        // could take it back.
+        const link = await api.airplayCreate(body);
+        if (disposed) void api.airplayRemove(link.token).catch(noop);
+        else {
+          linkToken = link.token;
+          linkedRef.current = true;
+          setAirPlayLinked(true);
+        }
+        return link.url;
+      } catch (cause) {
+        if (disposed || (cause instanceof ApiError && cause.status === 401)) throw cause;
+        flash("AirPlay is temporarily unavailable. Playing on this device only.");
+        return ownUrl;
+      }
+    };
+    // WebKit only lets an element play with sound if `load()` or `play()` was called on it during a
+    // user gesture. By the time the link is there, the tap that opened the player may no longer
+    // count as one. If this doesn't run during a gesture either, it has no effect.
+    if (airPlayCapable) video.load();
 
     if (request.mode === "direct") {
       offsetRef.current = 0;
-      onMetadata = () => {
+      const onReady = () => {
         if (request.startSec > 0) video.currentTime = request.startSec;
         begin();
       };
-      video.addEventListener("loadedmetadata", onMetadata, { once: true });
-      video.src = videoStreamUrl(item.id);
-      video.load();
+      const ownUrl = videoStreamUrl(item.id);
+      if (airPlayCapable) {
+        linkOr(ownUrl, { media_id: item.id })
+          .then((url) => {
+            if (!disposed) loadNatively(url, onReady);
+          })
+          .catch((cause: unknown) => fail(errorMessage(cause, "Couldn't start the stream.")));
+      } else loadNatively(ownUrl, onReady);
     } else {
       const start = request.startSec > 1 ? Math.floor(request.startSec) : 0;
       (async () => {
@@ -253,12 +366,29 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
           void api.hlsStop(sessionId, true).catch(noop);
           return;
         }
-        activeSessionRef.current = sessionId;
         setHlsInfo(started);
 
         // The server always transcodes from exactly `start_sec` when one is given, so the playlist's
         // clock restarts at zero there: media time 0 is `start` on the title's timeline. Always.
         offsetRef.current = start;
+
+        const playNatively = (url: string) => {
+          nativePlaylistRef.current = url;
+          // Once the viewer is done with the stream, the server may end it.
+          keepAliveTimer = window.setInterval(() => {
+            const over = overRef.current || video.ended || video.error !== null;
+            const bufferedAhead = bufferedEnd(video) - video.currentTime;
+            if (needsKeepAlive({ paused: video.paused, over, bufferedAhead })) void keepHlsAlive(url).catch(noop);
+          }, HLS_KEEP_ALIVE_MS);
+          loadNatively(url, begin);
+        };
+
+        // hls.js feeds the element from a `blob:` URL, which can't be handed to an Apple TV.
+        if (airPlayCapable && video.canPlayType(HLS_MIME)) {
+          const url = await linkOr(started.playlist_url, { session_id: started.session_id });
+          if (!disposed) playNatively(url);
+          return;
+        }
 
         const { default: HlsPlayer } = await import("hls.js");
         if (disposed) return;
@@ -307,13 +437,8 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
           });
           player.loadSource(started.playlist_url);
           player.attachMedia(video);
-        } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-          // Safari without Media Source Extensions plays HLS natively.
-          nativeHlsRef.current = true;
-          onMetadata = begin;
-          video.addEventListener("loadedmetadata", onMetadata, { once: true });
-          video.src = started.playlist_url;
-          video.load();
+        } else if (video.canPlayType(HLS_MIME)) {
+          playNatively(started.playlist_url);
         } else {
           fail("This browser can't play HLS streams.");
         }
@@ -322,49 +447,47 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
       });
     }
 
-    return () => {
+    const teardown = () => {
+      if (disposed) return;
       disposed = true;
       controller.abort();
       window.clearTimeout(retryTimer);
+      window.clearInterval(keepAliveTimer);
       if (onMetadata) video.removeEventListener("loadedmetadata", onMetadata);
       hls?.destroy();
       // Every HLS session is torn down server-side: on close, unmount, seek-restart and quality change.
-      if (sessionId) {
-        void api.hlsStop(sessionId, true).catch(noop);
-        if (activeSessionRef.current === sessionId) activeSessionRef.current = null;
-      }
+      // So is every link. That these requests arrive is likely but not certain when the page goes
+      // away, which is why the server also ends unused sessions and links by itself.
+      if (sessionId) void api.hlsStop(sessionId, true).catch(noop);
+      if (linkToken) void api.airplayRemove(linkToken).catch(noop);
       video.removeAttribute("src");
       video.load();
     };
-  }, [request, item.id]);
+    teardownRef.current = teardown;
+    return teardown;
+  }, [request, item.id, flash, recovery]);
 
   /** Direct Play could not decode the file: carry on from the same spot over HLS. */
   const fallBackToHls = useCallback(() => {
     if (requestRef.current.mode !== "direct") return;
     setDirectFailed(true);
     flash("Direct Play isn't supported for this file — switched to HLS transcoding.");
-    setRequest((current) => ({ ...current, mode: "hls", startSec: positionRef.current, attempt: current.attempt + 1 }));
-  }, [flash]);
+    restart({ mode: "hls" });
+  }, [flash, restart]);
 
-  const changeStream = useCallback((patch: Partial<Pick<StreamRequest, "mode" | "quality" | "audioTrack">>) => {
-    window.clearTimeout(restartTimer.current);
-    seekPendingRef.current = false;
-    setMenu(null);
-    setRequest((current) => {
-      const next = { ...current, ...patch };
-      if (next.mode === "direct") next.audioTrack = null;
-      return { ...next, startSec: positionRef.current, attempt: current.attempt + 1 };
-    });
-  }, []);
+  /** The viewer picked another stream, or wants to try again. */
+  const changeStream = useCallback(
+    (patch: Partial<Pick<StreamRequest, "mode" | "quality" | "audioTrack">>) => {
+      window.clearTimeout(restartTimer.current);
+      seekPendingRef.current = false;
+      recovery.reset();
+      setMenu(null);
+      restart(patch.mode === "direct" ? { ...patch, audioTrack: null } : patch);
+    },
+    [recovery, restart],
+  );
 
   // ── Transport ──────────────────────────────────────────────────────────────
-
-  const togglePlay = useCallback(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (video.paused || video.ended) video.play().catch(noop);
-    else video.pause();
-  }, []);
 
   const seekTo = useCallback((target: number) => {
     const video = videoRef.current;
@@ -377,6 +500,10 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
     window.clearTimeout(restartTimer.current);
     seekPendingRef.current = false;
 
+    if (streamLostRef.current) {
+      queueRestart(SEEK_DEBOUNCE_MS);
+      return;
+    }
     if (requestRef.current.mode === "direct") {
       video.currentTime = next;
       return;
@@ -384,20 +511,27 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
     const local = next - offsetRef.current;
     const seekable = video.seekable;
     const end = seekable.length > 0 ? seekable.end(seekable.length - 1) : 0;
-    if (local >= 0 && local <= end) {
+    // WebKit reports an endless range until it has loaded a growing playlist.
+    if (local >= 0 && local <= end && Number.isFinite(end)) {
       video.currentTime = local;
       return;
     }
     // Outside what this session has transcoded so far: restart it at the target.
-    // Debounced so holding an arrow key doesn't spawn a transcoder per keystroke.
-    setWaiting(true);
-    seekPendingRef.current = true;
-    restartTimer.current = window.setTimeout(() => {
-      setRequest((current) => ({ ...current, startSec: positionRef.current, attempt: current.attempt + 1 }));
-    }, 350);
-  }, []);
+    queueRestart(SEEK_DEBOUNCE_MS);
+  }, [queueRestart]);
 
   const seekBy = useCallback((delta: number) => seekTo(positionRef.current + delta), [seekTo]);
+
+  const togglePlay = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    // The stream may be gone by now, or have begun in the middle of the title.
+    if (endedRef.current) seekTo(0);
+    // A restart plays by itself.
+    if (seekPendingRef.current || streamLostRef.current) return;
+    if (video.paused || video.ended) video.play().catch(noop);
+    else video.pause();
+  }, [seekTo]);
 
   const applyVolume = useCallback((value: number) => {
     const video = videoRef.current;
@@ -507,7 +641,10 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
   const wakeHud = useCallback(() => {
     setHudAwake(true);
     window.clearTimeout(hudTimer.current);
-    hudTimer.current = window.setTimeout(() => setHudAwake(false), HUD_IDLE_MS);
+    hudTimer.current = window.setTimeout(() => {
+      // Controls stay visible for as long as the keyboard is on one of them.
+      if (!containerRef.current?.querySelector("[data-hud] :focus-visible")) setHudAwake(false);
+    }, HUD_IDLE_MS);
   }, []);
 
   useEffect(() => {
@@ -604,13 +741,8 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
     const now = offsetRef.current + video.currentTime;
     positionRef.current = now;
     setPosition(now);
-    const ranges = video.buffered;
-    for (let i = 0; i < ranges.length; i++) {
-      if (ranges.start(i) <= video.currentTime + 0.5 && ranges.end(i) >= video.currentTime) {
-        setBufferedTo(offsetRef.current + ranges.end(i));
-        break;
-      }
-    }
+    recovery.progress(video.currentTime);
+    setBufferedTo(offsetRef.current + bufferedEnd(video));
   };
 
   const onReady = () => {
@@ -620,18 +752,60 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
 
   const onVideoError = () => {
     const video = videoRef.current;
-    if (!video?.error || !video.getAttribute("src")) return;
-    if (requestRef.current.mode === "direct") fallBackToHls();
-    else if (nativeHlsRef.current) {
-      setStatus("error");
-      setErrorText("The stream stopped unexpectedly.");
+    if (!video?.error || !video.getAttribute("src") || seekPendingRef.current) return;
+    if (requestRef.current.mode === "direct") {
+      // A link that expired during a long break says nothing about the file.
+      const expired = linkedRef.current && video.error.code === MediaError.MEDIA_ERR_NETWORK;
+      if (!expired || !recover()) fallBackToHls();
+    } else if (nativePlaylistRef.current) recoverNativeHls();
+  };
+
+  /** Carries on from the same spot with a new stream, unless that has failed too often. */
+  const recover = (): boolean => {
+    const delayMs = recovery.next(performance.now());
+    streamLostRef.current = true;
+    if (delayMs === null) return false;
+    queueRestart(delayMs);
+    return true;
+  };
+
+  /** What hls.js does by retrying. */
+  const recoverNativeHls = () => {
+    if (recover()) return;
+    setStatus("error");
+    setErrorText("The stream stopped unexpectedly.");
+  };
+
+  const onEnded = async () => {
+    const video = videoRef.current;
+    const stream = requestRef.current;
+    const playlistUrl = nativePlaylistRef.current;
+    setPlaying(false);
+    // The viewer is on the way to another position: this is not the end of the title.
+    if (seekPendingRef.current) return;
+    if (video && playlistUrl) {
+      const reached = video.currentTime;
+      const check = await fetchHlsPlaylist(playlistUrl);
+      // Meanwhile the viewer may have gone somewhere else.
+      if (requestRef.current !== stream || videoRef.current !== video || !video.ended) return;
+      const verdict = decideEnd({
+        check,
+        reached,
+        offset: offsetRef.current,
+        runtime: item.runtime_sec,
+        restartPending: seekPendingRef.current,
+      });
+      if (verdict === "recover") recoverNativeHls();
+      if (verdict !== "complete") return;
     }
+    setEnded(true);
+    syncProgress({ completed: true });
   };
 
   const onLoadedData = () => {
     const video = videoRef.current;
     // Audio decodes but the picture doesn't (unsupported video codec inside a familiar container).
-    if (video && requestRef.current.mode === "direct" && video.videoWidth === 0) fallBackToHls();
+    if (video && requestRef.current.mode === "direct" && video.videoWidth === 0 && !isAirPlaying(video)) fallBackToHls();
   };
 
   // ── Presentation ───────────────────────────────────────────────────────────
@@ -665,11 +839,14 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
       className={cx("cinema animate-fade-in fixed inset-0 z-[100] overflow-hidden bg-theater text-white outline-none select-none", !showHud && "cursor-none")}
       onPointerMove={wakeHud}
       onPointerDown={wakeHud}
+      onFocus={wakeHud}
+      onBlur={wakeHud}
     >
       <video
         ref={videoRef}
         className="absolute inset-0 size-full object-contain"
         playsInline
+        x-webkit-airplay="allow"
         onClick={(event) => {
           // Touch taps only wake the HUD (handled by the container); mouse clicks toggle playback.
           if ((event.nativeEvent as PointerEvent).pointerType !== "touch") togglePlay();
@@ -692,12 +869,9 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
           syncProgress();
         }}
         onWaiting={() => setWaiting(true)}
+        onSeeking={() => recovery.interrupt()}
         onSeeked={() => setWaiting(false)}
-        onEnded={() => {
-          setPlaying(false);
-          setEnded(true);
-          syncProgress({ completed: true });
-        }}
+        onEnded={() => void onEnded()}
         onVolumeChange={() => {
           const video = videoRef.current;
           if (!video) return;
@@ -756,7 +930,7 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
               <button
                 type="button"
                 className="btn btn-primary cursor-pointer"
-                onClick={() => setRequest((current) => ({ ...current, mode: "hls", startSec: positionRef.current, attempt: current.attempt + 1 }))}
+                onClick={() => changeStream({ mode: canDirect ? request.mode : "hls" })}
               >
                 Try again
               </button>
@@ -770,6 +944,7 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
 
       {/* Top bar */}
       <div
+        data-hud
         className={cx(
           "absolute inset-x-0 top-0 flex items-start gap-3 bg-gradient-to-b from-black/90 via-black/75 to-transparent px-3 pt-3 pb-20 transition-opacity duration-300 md:px-6 md:pt-5",
           showHud ? "opacity-100" : "pointer-events-none opacity-0",
@@ -792,9 +967,16 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
         </span>
       </div>
 
-      {notice && (
+      {(notice || airPlay.active) && (
         <div className="animate-rise pointer-events-none absolute inset-x-0 top-20 flex justify-center px-4">
-          <div className="glass rounded-full border border-white/10 px-4 py-2 text-sm font-medium text-ink">{notice}</div>
+          <div role="status" className="glass flex items-center gap-2 rounded-full border border-white/10 px-4 py-2 text-sm font-medium text-ink">
+            {notice ?? (
+              <>
+                <Airplay className="size-4 shrink-0 text-violet" aria-hidden />
+                {subtitleIndex === null ? "Playing over AirPlay" : "Playing over AirPlay · Subtitles stay on this screen"}
+              </>
+            )}
+          </div>
         </div>
       )}
 
@@ -826,6 +1008,7 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
 
       {/* Bottom controls */}
       <div
+        data-hud
         className={cx(
           "absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/75 to-transparent px-3 pt-24 pb-3 transition-opacity duration-300 md:px-6 md:pb-5",
           showHud ? "opacity-100" : "pointer-events-none opacity-0",
@@ -846,7 +1029,8 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
           <span className="w-14 font-mono text-xs text-ink tabular-nums">-{formatClock(remaining)}</span>
         </div>
 
-        <div className="mt-1 flex items-center gap-1 md:gap-2">
+        {/* Panels are as wide as this row on phones. Next to their button they would be cut off. */}
+        <div className="relative mt-1 flex items-center sm:gap-1 md:gap-2">
           <HudButton label={playing ? "Pause (Space)" : "Play (Space)"} onClick={togglePlay}>
             {playing ? <Pause className="size-7 fill-current" aria-hidden /> : <Play className="size-7 fill-current" aria-hidden />}
           </HudButton>
@@ -857,16 +1041,17 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
             <RotateCw className="size-6" aria-hidden />
           </HudButton>
 
-          <div className="group/vol flex items-center">
+          {/* The smallest phones have no room for it, and all of them have buttons for the volume. */}
+          <div className="group/vol flex items-center max-[360px]:hidden">
             <HudButton label={muted ? "Unmute (M)" : "Mute (M)"} onClick={toggleMute}>
               <VolumeIcon className="size-6" aria-hidden />
             </HudButton>
-            <div className="w-0 overflow-hidden opacity-0 transition-all duration-200 group-focus-within/vol:w-24 group-focus-within/vol:opacity-100 group-hover/vol:w-24 group-hover/vol:opacity-100">
+            <div className="hidden w-0 overflow-hidden opacity-0 transition-all sm:pointer-fine:block duration-200 group-focus-within/vol:w-24 group-focus-within/vol:opacity-100 group-hover/vol:w-24 group-hover/vol:opacity-100">
               <Scrubber value={muted ? 0 : volume} max={1} onSeek={applyVolume} live label="Volume" fillClassName="bg-white" keyStep={0.05} className="mx-2 w-20" />
             </div>
           </div>
 
-          <div className="min-w-0 flex-1 px-2 text-center">
+          <div className="min-w-0 flex-1 text-center sm:px-2">
             <span className="hidden truncate text-sm text-ink lg:block">
               {heading}
               {subheading && <span className="text-muted"> · {subheading}</span>}
@@ -879,12 +1064,12 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
             </HudButton>
           )}
 
-          <div className="relative">
+          <div className="lg:relative">
             <HudButton label="Audio & subtitles (C)" onClick={() => setMenu(menu === "tracks" ? null : "tracks")} active={menu === "tracks" || subtitleIndex !== null}>
               <Captions className="size-6" aria-hidden />
             </HudButton>
             {menu === "tracks" && (
-              <HudPanel className="w-[min(34rem,calc(100vw-1.5rem))]">
+              <HudPanel className="sm:w-[34rem]">
                 <div className="grid gap-x-2 sm:grid-cols-2">
                   <div>
                     <PanelLabel>Audio</PanelLabel>
@@ -920,12 +1105,12 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
             )}
           </div>
 
-          <div className="relative">
+          <div className="lg:relative">
             <HudButton label="Quality & speed" onClick={() => setMenu(menu === "settings" ? null : "settings")} active={menu === "settings"}>
               <Settings className="size-6" aria-hidden />
             </HudButton>
             {menu === "settings" && (
-              <HudPanel className="w-[min(30rem,calc(100vw-1.5rem))]">
+              <HudPanel className="sm:w-[30rem]">
                 <div className="grid gap-x-2 sm:grid-cols-2">
                   <div>
                     <PanelLabel>Quality</PanelLabel>
@@ -962,8 +1147,13 @@ function CinemaVideoPlayer({ session }: { session: VideoSession }) {
           </div>
 
           {document.pictureInPictureEnabled && (
-            <HudButton label="Picture in picture" onClick={togglePip} className="hidden sm:inline-flex">
+            <HudButton label="Picture in picture" onClick={togglePip} className="max-sm:hidden">
               <PictureInPicture2 className="size-6" aria-hidden />
+            </HudButton>
+          )}
+          {((airPlay.available && airPlayLinked) || airPlay.active) && (
+            <HudButton label="AirPlay to another device" onClick={airPlay.showPicker} active={airPlay.active} pressed={airPlay.active}>
+              <Airplay className="size-6" aria-hidden />
             </HudButton>
           )}
           <HudButton label={fullscreen ? "Exit full screen (F)" : "Full screen (F)"} onClick={toggleFullscreen}>
@@ -985,12 +1175,15 @@ function HudButton({
   onClick,
   children,
   active,
+  pressed,
   className,
 }: {
   label: string;
   onClick: () => void;
   children: ReactNode;
   active?: boolean;
+  /** For buttons that are either on or off. */
+  pressed?: boolean;
   className?: string;
 }) {
   return (
@@ -998,10 +1191,12 @@ function HudButton({
       type="button"
       onClick={onClick}
       aria-label={label}
+      aria-pressed={pressed}
       title={label}
       className={cx(
-        "relative z-10 inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-white transition duration-150 hover:scale-110 hover:bg-white/10 active:scale-95",
-        active && "text-violet",
+        // Narrower on phones, where eight of them share a row of 296 pixels, or nine from 360 on.
+        "relative z-10 inline-flex h-11 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition duration-150 sm:w-11 hover:scale-110 hover:bg-white/10 active:scale-95",
+        active ? "text-violet" : "text-white",
         className,
       )}
     >
@@ -1012,7 +1207,7 @@ function HudButton({
 
 function HudPanel({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cx("glass animate-pop absolute right-0 bottom-full z-20 mb-3 max-h-[60vh] overflow-y-auto rounded-xl border border-white/10 p-2 shadow-panel", className)}>
+    <div className={cx("glass animate-pop absolute right-0 bottom-full z-20 mb-3 max-h-[60vh] w-full overflow-y-auto rounded-xl border border-white/10 p-2 shadow-panel", className)}>
       {children}
     </div>
   );

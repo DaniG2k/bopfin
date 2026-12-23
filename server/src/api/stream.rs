@@ -1,19 +1,25 @@
 //! Video, audio, HLS, subtitles and artwork.
 
-use std::path::{Path as FsPath, PathBuf};
+use std::{
+    path::{Path as FsPath, PathBuf},
+    time::{Duration, Instant},
+};
 
 use axum::{
-    Json,
+    Extension, Json,
+    body::Body,
     extract::{Path, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     response::{IntoResponse, Response},
 };
+use futures_util::StreamExt;
 use rusqlite::{Connection, OptionalExtension};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-use super::extract::{OptionalBody, Params, PathId, blank};
+use super::extract::{self, OptionalBody, Params, PathId, blank};
 use crate::{
-    auth::AuthUser,
+    airplay::{self, Link, Stream},
+    auth::{self, AuthUser, SignIn},
     error::{ApiError, ApiResult, OrNotFound},
     ffmpeg::{BASE_ARGS, input_args},
     models::Id,
@@ -25,6 +31,10 @@ use crate::{
 };
 
 const REVALIDATE: &str = "private, no-cache";
+const NO_STORE: &str = "no-store";
+const HLS_PLAYLIST: &str = "application/vnd.apple.mpegurl";
+const HLS_COMPLETE_HEADER: &str = "x-bopfin-hls-complete";
+const HLS_SEGMENT: &str = "video/mp2t";
 
 /// Library root and relative path of an item.
 fn location(conn: &Connection, table: &str, id: Id) -> ApiResult<(String, String)> {
@@ -52,9 +62,13 @@ async fn library_file(app: &AppState, table: &'static str, id: Id) -> ApiResult<
         .await
 }
 
+async fn serve_video(app: &AppState, id: Id, cache: &'static str, headers: &HeaderMap) -> ApiResult<Response> {
+    let path = library_file(app, "media_items", id).await?;
+    streaming::serve_file(&path, streaming::mime_for(&path), cache, headers).await
+}
+
 pub async fn video(State(app): State<AppState>, PathId(id): PathId<Id>, headers: HeaderMap) -> ApiResult<Response> {
-    let path = library_file(&app, "media_items", id).await?;
-    streaming::serve_file(&path, streaming::mime_for(&path), REVALIDATE, &headers).await
+    serve_video(&app, id, REVALIDATE, &headers).await
 }
 
 #[derive(Default, Deserialize)]
@@ -157,18 +171,44 @@ fn load_source(conn: &Connection, id: Id, audio_track: Option<i64>) -> ApiResult
     Ok(source)
 }
 
-async fn hls_file(app: &AppState, user: &AuthUser, id: &str, name: &str, mime: &'static str) -> ApiResult<Response> {
+async fn hls_read(app: &AppState, user: &AuthUser, id: &str, name: &str) -> ApiResult<Vec<u8>> {
     let path = app.transcoder.file(id, user.id(), name)?;
-    let bytes = match tokio::fs::read(path).await {
-        Ok(bytes) => bytes,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Err(ApiError::not_found("Segment")),
-        Err(err) => return Err(err.into()),
-    };
-    Ok(([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "no-store")], bytes).into_response())
+    match tokio::fs::read(path).await {
+        Ok(bytes) => Ok(bytes),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Err(ApiError::not_found("Segment")),
+        Err(err) => Err(err.into()),
+    }
 }
 
-pub async fn hls_playlist(user: AuthUser, State(app): State<AppState>, Path(id): Path<String>) -> ApiResult<Response> {
-    hls_file(&app, &user, &id, PLAYLIST, "application/vnd.apple.mpegurl").await
+fn hls_response(mime: &'static str, body: impl Into<Body>) -> Response {
+    ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, NO_STORE)], body.into()).into_response()
+}
+
+fn hls_playlist_response(body: impl Into<Body>, complete: bool) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, HLS_PLAYLIST),
+            (header::CACHE_CONTROL, NO_STORE),
+            (header::HeaderName::from_static(HLS_COMPLETE_HEADER), if complete { "true" } else { "false" }),
+        ],
+        body.into(),
+    )
+        .into_response()
+}
+
+pub async fn hls_playlist(
+    user: AuthUser,
+    State(app): State<AppState>,
+    Path(id): Path<String>,
+    method: Method,
+) -> ApiResult<Response> {
+    let body = if method == Method::HEAD {
+        app.transcoder.file(&id, user.id(), PLAYLIST)?;
+        Body::empty()
+    } else {
+        Body::from(hls_read(&app, &user, &id, PLAYLIST).await?)
+    };
+    Ok(hls_playlist_response(body, app.transcoder.is_complete(&id, user.id())))
 }
 
 pub async fn hls_segment(
@@ -176,12 +216,114 @@ pub async fn hls_segment(
     State(app): State<AppState>,
     Path((id, segment)): Path<(String, String)>,
 ) -> ApiResult<Response> {
-    hls_file(&app, &user, &id, &segment, "video/mp2t").await
+    Ok(hls_response(HLS_SEGMENT, hls_read(&app, &user, &id, &segment).await?))
 }
 
 pub async fn hls_stop(user: AuthUser, State(app): State<AppState>, Path(id): Path<String>) -> ApiResult<StatusCode> {
     app.transcoder.stop(&id, user.id())?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+// --- AirPlay ------------------------------------------------------------------------
+
+/// Name of the original file behind a link.
+const VIDEO: &str = "video";
+/// How long the first playlist is held back until it is worth starting with.
+const AIRPLAY_START_WAIT: Duration = Duration::from_secs(3);
+
+/// What to make a link for: an item to play directly, or a running HLS session.
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum AirplayRequest {
+    Video { media_id: Id },
+    Hls { session_id: String },
+}
+
+#[derive(Serialize)]
+pub struct AirplayLink {
+    token: String,
+    url: String,
+}
+
+pub async fn airplay_create(
+    user: AuthUser,
+    Extension(sign_in): Extension<SignIn>,
+    State(app): State<AppState>,
+    extract::Body(request): extract::Body<AirplayRequest>,
+) -> ApiResult<impl IntoResponse> {
+    let (stream, file) = match request {
+        AirplayRequest::Video { media_id } => {
+            library_file(&app, "media_items", media_id).await?;
+            (Stream::Video(media_id), VIDEO)
+        }
+        AirplayRequest::Hls { session_id } => {
+            app.transcoder.file(&session_id, user.id(), PLAYLIST)?;
+            (Stream::Hls(session_id), PLAYLIST)
+        }
+    };
+    let token = app.airplay.create(stream, user.id(), sign_in);
+    Ok(([(header::CACHE_CONTROL, NO_STORE)], Json(AirplayLink { url: airplay::url(&token, file), token })))
+}
+
+pub async fn airplay_remove(
+    user: AuthUser,
+    State(app): State<AppState>,
+    Path(token): Path<String>,
+) -> ApiResult<StatusCode> {
+    if app.airplay.remove(&token, user.id()) { Ok(StatusCode::NO_CONTENT) } else { Err(ApiError::not_found("Link")) }
+}
+
+/// The only stream route without [`auth::require_auth`]. It checks the session behind the link
+/// on every request instead, so that signing out ends playback on the receiver as well.
+pub async fn airplay_file(
+    State(app): State<AppState>,
+    Path((token, file)): Path<(String, String)>,
+    method: Method,
+    headers: HeaderMap,
+) -> ApiResult<Response> {
+    let missing = || ApiError::not_found("Stream");
+    let link = app.airplay.get(&token).ok_or_else(missing)?;
+    let sign_in = link.sign_in.clone();
+    let Some(user) = app.db.call(move |conn| Ok(auth::find_session(conn, &sign_in)?)).await? else {
+        app.airplay.revoke(&token);
+        return Err(missing());
+    };
+    let user = AuthUser(user);
+    let response = match &link.stream {
+        Stream::Video(id) if file == VIDEO => {
+            let response = serve_video(&app, *id, NO_STORE, &headers).await?;
+            if response.status().is_success() { keep_alive(response, link.clone()) } else { response }
+        }
+        Stream::Video(_) => return Err(missing()),
+        Stream::Hls(session) if file == PLAYLIST => {
+            let body = if method == Method::HEAD {
+                app.transcoder.file(session, user.id(), PLAYLIST)?;
+                Body::empty()
+            } else {
+                Body::from(airplay_playlist(&app, &user, session).await?)
+            };
+            hls_playlist_response(body, app.transcoder.is_complete(session, user.id()))
+        }
+        Stream::Hls(session) => hls_response(HLS_SEGMENT, hls_read(&app, &user, session, &file).await?),
+    };
+    link.touch();
+    Ok(response)
+}
+
+/// A receiver may fetch a whole film with one request, during which its link is in use.
+fn keep_alive(response: Response, link: Link) -> Response {
+    response.map(|body| Body::from_stream(body.into_data_stream().inspect(move |_| link.touch())))
+}
+
+async fn airplay_playlist(app: &AppState, user: &AuthUser, session: &str) -> ApiResult<String> {
+    let deadline = Instant::now() + AIRPLAY_START_WAIT;
+    loop {
+        let playlist = String::from_utf8(hls_read(app, user, session, PLAYLIST).await?)?;
+        if airplay::is_enough_to_start(&playlist) || Instant::now() > deadline {
+            return Ok(airplay::from_the_beginning(&playlist));
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 }
 
 // --- Subtitles ----------------------------------------------------------------------

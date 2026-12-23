@@ -37,6 +37,9 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
+      - name: Run tests
+        run: bun run test
+
       - name: Build web bundle
         run: bun run build
 

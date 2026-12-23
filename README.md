@@ -121,6 +121,7 @@ Check `ffmpeg_available` and `hw_accel`. Automatic detection tests an H.264 enco
 
 - The native server defaults to `0.0.0.0:8096`. Keep it on loopback for local access or use a reverse proxy with HTTPS. The [Tailscale guide](https://docs.bopfin.com/tailscale) covers private remote access.
 - `--trusted-proxies` or `BOPFIN_TRUSTED_PROXIES` lists the proxy IPs and CIDRs trusted to supply `X-Forwarded-For` for sign-in throttling. The default is `127.0.0.0/8,::1`. In Docker, add only the proxy address or network as seen by the container.
+- AirPlay receivers fetch video straight from the server, so an Apple TV needs network access to the address you opened Bopfin at. Their temporary URLs work without signing in: serve them over HTTPS and keep `/api/v1/stream/airplay/` out of your reverse proxy’s access logs. See [reverse proxies](https://docs.bopfin.com/api#proxy).
 - Bopfin uses Argon2id for passwords and rejects cross-origin cookie-authenticated changes using `Sec-Fetch-Site` or, when absent, `Origin` against `Host`. HTTP/1 clients have 10 seconds to send request headers.
 
 ---
@@ -154,7 +155,7 @@ flowchart LR
 
 ## REST API v1 Highlights
 
-The API uses `/api/v1`. Status, the active custom background, setup and login are public. Other routes require an `HttpOnly`, `SameSite=Lax` session cookie (`bopfin_session`) or `Authorization: Bearer <token>`. See the [API contract](docs/API_CONTRACT.md) and [route reference](https://docs.bopfin.com/api).
+The API uses `/api/v1`. Status, the active custom background, setup and login are public. So are temporary AirPlay links, which carry their own credential in the URL. Other routes require an `HttpOnly`, `SameSite=Lax` session cookie (`bopfin_session`) or `Authorization: Bearer <token>`. See the [API contract](docs/API_CONTRACT.md) and [route reference](https://docs.bopfin.com/api).
 
 | Method | Path under `/api/v1` | Purpose |
 | :--- | :--- | :--- |

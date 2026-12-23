@@ -19,14 +19,10 @@ use tokio::{
     sync::{OwnedSemaphorePermit, Semaphore},
 };
 use tower::ServiceExt;
-use tower_http::{
-    catch_panic::CatchPanicLayer,
-    trace::{DefaultMakeSpan, TraceLayer},
-};
-use tracing::Level;
+use tower_http::{catch_panic::CatchPanicLayer, trace::TraceLayer};
 
 use crate::{
-    api, auth,
+    airplay, api, auth,
     error::ApiError,
     state::{AppState, Config},
     web,
@@ -50,7 +46,10 @@ pub fn router(app: AppState) -> Router {
             ApiError::from(anyhow::anyhow!("a request handler panicked")).into_response()
         }))
         .layer(middleware::from_fn(auth::security_headers))
-        .layer(TraceLayer::new_for_http().make_span_with(DefaultMakeSpan::new().level(Level::DEBUG)))
+        .layer(TraceLayer::new_for_http().make_span_with(|request: &Request| {
+            let uri = airplay::redact(request.uri().path_and_query().map_or("", |uri| uri.as_str()));
+            tracing::debug_span!("request", method = %request.method(), %uri, version = ?request.version())
+        }))
 }
 
 pub async fn run(config: Config) -> anyhow::Result<()> {

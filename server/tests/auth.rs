@@ -214,6 +214,8 @@ const ENDPOINTS: &[(&str, &str)] = &[
     ("GET", "/stream/hls/x/index.m3u8"),
     ("GET", "/stream/hls/x/seg_00000.ts"),
     ("DELETE", "/stream/hls/x"),
+    ("POST", "/stream/airplay"),
+    ("DELETE", "/stream/airplay/x"),
     ("GET", "/stream/subtitles/1/0.vtt"),
     ("GET", "/stream/audio/1"),
     ("GET", "/music/stats"),

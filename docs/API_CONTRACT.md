@@ -287,6 +287,25 @@ Response `200`: `{ "session_id": "string", "playlist_url": "/api/v1/stream/hls/{
 ### `GET /api/v1/stream/hls/:session_id/index.m3u8` (Auth)
 ### `GET /api/v1/stream/hls/:session_id/:segment` (Auth)
 ### `DELETE /api/v1/stream/hls/:session_id` (Auth) -> `204`
+### `POST /api/v1/stream/airplay` (Auth)
+Request: `{ "media_id": "string" }` for the original file or `{ "session_id": "string" }` for one of the user's own HLS sessions
+Response `200`: `{ "token": "string", "url": "/api/v1/stream/airplay/{token}/video" | "/api/v1/stream/airplay/{token}/index.m3u8" }`
+
+AirPlay receivers fetch the stream themselves and have no session cookie, so the URL is the credential: whoever has it can watch this one stream. The token is not a session token and is rejected everywhere else. This response and everything behind a link is sent with `Cache-Control: no-store`.
+
+A link stops working
+- when it is deleted. Players do so when they close, but a browser may be gone before the request is sent, so this is best effort. The limits below are the fallback.
+- when the session that created it signs out or expires, or its user is deleted. Other sessions of the same user keep their links.
+- when its HLS session ends, or the server restarts.
+- after 2 hours in which nothing was fetched through it, and after 12 hours in any case.
+- when it is the oldest one and a new link needs its place. There are at most 16 links per user and 1024 in total.
+
+Deployment notes
+- The receiver connects to the server itself. It needs network access to the host the browser uses, and has to trust its certificate.
+- Use HTTPS outside of a trusted network. Over plain HTTP anyone on the way can read the URL.
+- Bopfin leaves tokens and query strings of these URLs out of its own logs. A reverse proxy usually writes full request paths to its access log: turn that off for `/api/v1/stream/airplay/` or redact the path segment after it.
+### `GET /api/v1/stream/airplay/:token/video` | `/index.m3u8` | `/:segment` (Public, the token is the credential)
+### `DELETE /api/v1/stream/airplay/:token` (Auth) -> `204`
 ### `GET /api/v1/stream/subtitles/:id/:track_index.vtt` (Auth) -> `text/vtt; charset=utf-8`
 
 ## 5. Music & True Library-Wide Shuffle

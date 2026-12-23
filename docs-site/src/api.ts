@@ -51,7 +51,8 @@ export const api: Guide = {
     { id: 'proxy', title: 'Reverse proxies and browser requests',
       body: `<p>The native server listens on all interfaces by default. The repository’s Compose file publishes only <code>127.0.0.1:8096</code>. Keep setup private and preserve the original <code>Host</code> header when proxying.</p>
         <p>Sign-in throttling uses <code>X-Forwarded-For</code> only from a trusted proxy. Set <code>--trusted-proxies</code> or <code>BOPFIN_TRUSTED_PROXIES</code> to the proxy IPs or CIDRs as seen by Bopfin. The default trusts loopback only. In Docker, a host proxy may appear at a bridge address. An empty list trusts no proxies.</p>
-        <p>For cookie-authenticated changes, Bopfin checks <code>Sec-Fetch-Site</code>. If absent, it compares the authority in <code>Origin</code>, when supplied, with <code>Host</code>. A rejected request returns <code>403 csrf_rejected</code>. HTTP/1 request headers have a 10-second read timeout.</p>`,
+        <p>For cookie-authenticated changes, Bopfin checks <code>Sec-Fetch-Site</code>. If absent, it compares the authority in <code>Origin</code>, when supplied, with <code>Host</code>. A rejected request returns <code>403 csrf_rejected</code>. HTTP/1 request headers have a 10-second read timeout.</p>
+        <p>AirPlay receivers fetch video from the server themselves through temporary URLs under <code>/api/v1/stream/airplay/</code>. The receiving device needs network access to the address you opened Bopfin at and must trust its certificate. Anyone who has such a URL can watch that one stream until it expires. Use HTTPS, and turn off access logging for this path in your proxy or redact the token in it. Bopfin keeps the tokens out of its own logs.</p>`,
     },
     endpoints('system', 'System & accounts', [
       ['GET', '/system/status', 'Public · Version, setup state, counts, hardware, background_preset, background_url and supporter_tier (individual, server or null). Supporter names stay private to admins.'],
@@ -92,6 +93,9 @@ export const api: Guide = {
       ['GET', '/stream/hls/:session_id/index.m3u8', 'HLS playlist'],
       ['GET', '/stream/hls/:session_id/:segment', 'HLS media segment'],
       ['DELETE', '/stream/hls/:session_id', 'Stop the stream'],
+      ['POST', '/stream/airplay', 'Create a temporary link to one stream for AirPlay receivers, from a media_id or HLS session_id. Returns token and url. The url is a credential. It expires after 2 hours without use, after 12 hours in any case and when you sign out. The oldest link is dropped beyond 16 per user or 1024 in total.'],
+      ['GET', '/stream/airplay/:token/:file', 'Public · The original video, HLS playlist or segment behind a link. The token in the path is the credential.'],
+      ['DELETE', '/stream/airplay/:token', 'Revoke a link'],
       ['GET', '/stream/subtitles/:id/:track_index.vtt', 'WebVTT subtitles'],
       ['GET', '/stream/audio/:id?transcode=none', 'Direct audio or set transcode to opus or aac and bitrate in kbps'],
     ]),

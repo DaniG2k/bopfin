@@ -276,6 +276,14 @@ export interface HlsSession {
   hw_accel: string;
 }
 
+/** What an AirPlay link is made for: an item to play directly, or a running HLS session. */
+export type AirplayLinkRequest = { media_id: string } | { session_id: string };
+
+export interface AirplayLink {
+  token: string;
+  url: string;
+}
+
 // ── Music ───────────────────────────────────────────────────────────────────
 
 export interface Track {

@@ -127,6 +127,11 @@ impl Server {
     /// Signs in as another, newly created user.
     pub async fn member(&self) -> Member<'_> {
         self.post("/users", json!({ "username": "guest", "password": PASSWORD, "role": "member" })).await;
+        self.member_again().await
+    }
+
+    /// Another session of the user that [`Self::member`] created.
+    pub async fn member_again(&self) -> Member<'_> {
         let body = self.post("/auth/login", json!({ "username": "guest", "password": PASSWORD })).await;
         Member { server: self, token: body["token"].as_str().unwrap().to_owned() }
     }

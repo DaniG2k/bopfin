@@ -1,5 +1,6 @@
 //! Bopfin: an ultra-fast, self-hosted media server.
 
+pub mod airplay;
 pub mod api;
 pub mod artwork;
 pub mod auth;

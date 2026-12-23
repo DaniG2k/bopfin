@@ -1,4 +1,6 @@
 import type {
+  AirplayLink,
+  AirplayLinkRequest,
   Album,
   AlbumSort,
   Artist,
@@ -37,6 +39,7 @@ import type {
   TrackQuery,
   User,
 } from "./types";
+import { parseHlsPlaylist, type PlaylistCheck } from "../lib/nativeHls";
 
 export const API_BASE = "/api/v1";
 
@@ -187,6 +190,34 @@ export interface AlbumQuery {
   offset?: number;
 }
 
+/** Loads the playlist of an HLS session, from its own URL or through an AirPlay link. */
+export async function fetchHlsPlaylist(url: string): Promise<PlaylistCheck> {
+  let response: Response;
+  try {
+    response = await fetch(url, { credentials: "same-origin", cache: "no-store" });
+  } catch {
+    return { status: "unavailable" };
+  }
+  if (!response.ok) {
+    const data: unknown = await response.json().catch(() => null);
+    const code =
+      typeof data === "object" && data !== null && "error" in data
+        ? (data as { error?: { code?: unknown } }).error?.code
+        : undefined;
+    if (response.status === 502 || code === "transcode_failed") {
+      return { status: "transcode_failed" };
+    }
+    return { status: "unavailable" };
+  }
+  const confirmedComplete = response.headers.get("x-bopfin-hls-complete") === "true";
+  return { status: "ok", playlist: parseHlsPlaylist(await response.text()), confirmedComplete };
+}
+
+/** Keeps the server from ending an HLS session as unused, without downloading its playlist. */
+export async function keepHlsAlive(playlistUrl: string): Promise<void> {
+  await fetch(playlistUrl, { method: "HEAD", credentials: "same-origin", cache: "no-store" });
+}
+
 export const api = {
   // System & auth
   status: (signal?: AbortSignal) => get<SystemStatus>("/system/status", { signal, quiet: true }),
@@ -244,6 +275,9 @@ export const api = {
     post<HlsSession>(`/stream/hls/${id(mediaId)}/start`, body, { signal }),
   hlsStop: (sessionId: string, keepalive = false) =>
     del(`/stream/hls/${id(sessionId)}`, { keepalive, quiet: true }),
+  /** Takes no signal: a link the server has made can only be revoked by somebody who knows its token. */
+  airplayCreate: (body: AirplayLinkRequest) => post<AirplayLink>("/stream/airplay", body),
+  airplayRemove: (token: string) => del(`/stream/airplay/${id(token)}`, { keepalive: true, quiet: true }),
 
   // Music
   musicStats: (signal?: AbortSignal) => get<MusicStats>("/music/stats", { signal }),

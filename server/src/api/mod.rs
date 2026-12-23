@@ -23,7 +23,9 @@ pub fn router(app: &AppState) -> Router<AppState> {
         .route("/system/status", get(system::status))
         .route("/system/backdrop", get(system::backdrop))
         .route("/setup", post(system::setup))
-        .route("/auth/login", post(system::login));
+        .route("/auth/login", post(system::login))
+        // The link is the credential: receivers have no cookies.
+        .route("/stream/airplay/{token}/{file}", get(stream::airplay_file));
 
     let json = Router::new()
         .route("/auth/logout", post(system::logout))
@@ -77,6 +79,8 @@ pub fn router(app: &AppState) -> Router<AppState> {
         .route("/stream/hls/{id}/start", post(stream::hls_start))
         .route("/stream/hls/{id}/index.m3u8", get(stream::hls_playlist))
         .route("/stream/hls/{id}/{segment}", get(stream::hls_segment))
+        .route("/stream/airplay", post(stream::airplay_create))
+        .route("/stream/airplay/{token}", delete(stream::airplay_remove))
         .route("/stream/subtitles/{id}/{track}", get(stream::subtitles))
         .route("/art/{kind}/{id}", get(stream::artwork));
 

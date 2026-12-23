@@ -1,10 +1,10 @@
 import './style.css';
 import { sharkMark } from './shark';
 import { icons } from './icons';
-import { repo, start, tailscale, hardware, migration, music, platforms, esc, external, type Guide } from './content';
+import { repo, start, tailscale, airplay, hardware, migration, music, settings, platforms, esc, external, type Guide } from './content';
 import { api } from './api';
 
-const guides = [start, tailscale, hardware, migration, music, api];
+const guides = [start, tailscale, airplay, hardware, migration, music, settings, api];
 const themes = ['light', 'system', 'dark'] as const;
 const system = matchMedia('(prefers-color-scheme: dark)');
 const mobile = matchMedia('(max-width: 860px)');

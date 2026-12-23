@@ -35,8 +35,8 @@ If you use `mise`, run `mise install` in the repository root.
 
 3. **Run all local checks before opening a PR**:
    ```sh
-   # Web UI typecheck & production build (must succeed before building server)
-   (cd web && bun install && bun run typecheck && bun run build)
+   # Web UI typecheck, tests & production build (must succeed before building server)
+   (cd web && bun install && bun run typecheck && bun run test && bun run build)
 
    # Rust formatting, lints, and tests
    (cd server && cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-targets)

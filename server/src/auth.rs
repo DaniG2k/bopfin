@@ -111,12 +111,18 @@ pub fn user_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<User> {
     Ok(User { id: row.get(0)?, username: row.get(1)?, role: row.get(2)?, created_at: row.get(3)? })
 }
 
-fn find_session(conn: &Connection, token: &str) -> rusqlite::Result<Option<User>> {
+/// Identifies a session on the server without being of any use to a client: the hash of its
+/// token. Put into the request by [`require_auth`].
+#[derive(Clone, Debug)]
+pub struct SignIn(pub String);
+
+/// The user a session belongs to, unless it has ended.
+pub fn find_session(conn: &Connection, SignIn(hash): &SignIn) -> rusqlite::Result<Option<User>> {
     conn.prepare_cached(
         "SELECT u.id, u.username, u.role, u.created_at FROM sessions s JOIN users u ON u.id = s.user_id
          WHERE s.token_hash = ?1 AND s.expires_at > ?2",
     )?
-    .query_row((token_hash(token), chrono::Utc::now().timestamp()), user_from_row)
+    .query_row((hash, chrono::Utc::now().timestamp()), user_from_row)
     .optional()
 }
 
@@ -191,14 +197,24 @@ pub async fn require_auth(State(app): State<AppState>, mut request: Request, nex
             "This request came from another website and was refused",
         ));
     }
-    let user = if tokens.is_empty() {
+    let found = if tokens.is_empty() {
         None
     } else {
-        let find = move |conn: &Connection| tokens.iter().find_map(|t| find_session(conn, t).transpose()).transpose();
-        app.db.call(move |conn| Ok(find(conn)?)).await?
+        app.db
+            .call(move |conn| {
+                for token in &tokens {
+                    let sign_in = SignIn(token_hash(token));
+                    if let Some(user) = find_session(conn, &sign_in)? {
+                        return Ok(Some((user, sign_in)));
+                    }
+                }
+                Ok(None)
+            })
+            .await?
     };
-    let user = user.ok_or_else(|| ApiError::unauthorized("Please sign in"))?;
+    let (user, sign_in) = found.ok_or_else(|| ApiError::unauthorized("Please sign in"))?;
     request.extensions_mut().insert(AuthUser(user));
+    request.extensions_mut().insert(sign_in);
     Ok(next.run(request).await)
 }
 

@@ -283,7 +283,8 @@ impl Session {
     async fn ended(&self, status: std::io::Result<std::process::ExitStatus>) {
         *self.pid.lock() = None;
         let playlist = tokio::fs::read_to_string(self.dir.join(PLAYLIST)).await.unwrap_or_default();
-        if !playlist.contains("#EXT-X-ENDLIST") {
+        let ok = status.as_ref().is_ok_and(std::process::ExitStatus::success);
+        if !ok || !playlist.contains("#EXT-X-ENDLIST") {
             let log = tokio::fs::read_to_string(self.dir.join(LOG)).await.unwrap_or_default();
             let tail: Vec<&str> = log.lines().rev().take(5).collect();
             let tail = tail.into_iter().rev().collect::<Vec<_>>().join(" | ");
@@ -506,6 +507,11 @@ impl Transcoder {
             return Err(failure(StatusCode::BAD_GATEWAY));
         }
         Ok(path)
+    }
+
+    /// Whether FFmpeg has exited cleanly with a finished playlist for this session.
+    pub fn is_complete(&self, id: &str, user_id: i64) -> bool {
+        self.session(id, user_id).is_ok_and(|session| session.exited.load(Acquire) && !session.failed.load(Relaxed))
     }
 
     fn session(&self, id: &str, user_id: i64) -> ApiResult<Arc<Session>> {

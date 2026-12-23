@@ -180,6 +180,30 @@ printf '%s\\n' '[Service]' 'Environment=BOPFIN_BIND=127.0.0.1:8096' | sudo tee /
   ],
 };
 
+export const airplay: Guide = {
+  path: '/airplay', label: 'AirPlay & Apple TV', icon: icons.airplay,
+  title: 'AirPlay <em>&amp; Apple TV</em>',
+  intro: 'Cast movies and shows from Safari on iPhone, iPad or Mac straight to Apple TV or an AirPlay receiver.',
+  sections: [
+    { id: 'cast', title: 'Cast from Safari',
+      body: `<p>Open Bopfin in <strong>Safari</strong> on iPhone, iPad or Mac and start any movie or episode. Whenever an AirPlay receiver is available on your network, the <strong>AirPlay</strong> button appears in the Cinema player controls next to Full Screen.</p>
+        <p>Tap or click it to choose your Apple TV or AirPlay-compatible TV. Bopfin switches AirPlay-capable WebKit browsers to native HLS automatically so both Direct Play and server-transcoded streams can hand off cleanly to the receiver.</p>
+        <p>Other browsers (Chrome, Firefox and Edge) continue using <code>hls.js</code>.</p>`,
+    },
+    { id: 'network', title: 'Network & Tailscale requirements',
+      body: `<p>An Apple TV fetches the video stream directly from your Bopfin server rather than through Safari. Because of that, the TV must be able to reach the exact address you opened Bopfin at and trust its TLS certificate:</p>
+        <ul><li><strong>On home Wi-Fi:</strong> open Bopfin using your server’s LAN address (for example <code>http://192.168.1.50:8096</code> or a local hostname), not <code>localhost</code> or <code>127.0.0.1</code>.</li>
+        <li><strong>Over Tailscale:</strong> install the Tailscale app on Apple TV (tvOS 17+) and sign into the same tailnet, or open your LAN address while at home.</li></ul>`,
+    },
+    { id: 'security', title: 'Temporary receiver links & subtitles',
+      body: `<p>Receivers do not share Safari’s session cookie. Instead, Bopfin creates a scoped temporary link under <a href="/api#streams"><code>/api/v1/stream/airplay/</code></a> for the single video or HLS session you are watching. Your session token never appears in a URL.</p>
+        <ul><li>Each link expires after <strong>2 hours</strong> without use, after <strong>12 hours</strong> at most, when you close the player, or immediately when you sign out.</li>
+        <li>Anyone with an active receiver URL can play that one stream until it expires. Use HTTPS and avoid logging <code>/api/v1/stream/airplay/</code> tokens in reverse-proxy access logs (Bopfin redacts them in its own logs).</li>
+        <li><strong>Subtitles:</strong> Bopfin’s styled subtitle overlay stays on your Safari screen during AirPlay because WebKit does not forward DOM overlays to the receiver.</li></ul>`,
+    },
+  ],
+};
+
 export const hardware: Guide = {
   path: '/hardware-transcoding', label: 'Hardware Transcoding', icon: icons.chip,
   title: 'Hardware <em>transcoding</em>',

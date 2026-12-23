@@ -66,8 +66,9 @@ export function home(): string {
     <a href="/showcase" class="card">${icons.wave}<div><h2>Live Showcase</h2><p>Try the player, shuffle and sample GPU profiles.</p></div>${icons.arrowRight}</a>
     <a href="/compare" class="card">${icons.compare}<div><h2>vs Jellyfin &amp; Emby</h2><p>Compare speed, memory and install size.</p></div>${icons.arrowRight}</a>
   </div>
-  <section class="home-details content" aria-label="Server settings">
+  <section class="home-details content" aria-label="Server features">
     <div><h3>Posters without an API key</h3><p>TVMaze fills in show and episode details. IMDb, Wikipedia and AniList help identify movies. Local artwork and <code>.nfo</code> files come first.</p><a href="${DOCS_URL}/settings#metadata">Metadata settings ${icons.arrowRight}</a></div>
+    <div><h3>Cast to Apple TV with AirPlay</h3><p>Watch in Safari on iPhone, iPad or Mac and hand off Direct Play or native HLS streams to Apple TV with temporary scoped receiver links.</p><a href="${DOCS_URL}/airplay">AirPlay guide ${icons.arrowRight}</a></div>
     <div><h3>A background for your server</h3><p>As an admin, choose one of five pastel scenes or upload a JPEG, PNG or WebP up to 8 MiB. Your background appears on the sign-in screen too.</p><a href="${DOCS_URL}/settings#backgrounds">Background settings ${icons.arrowRight}</a></div>
   </section>
   <div id="quickstart">${quickstart()}</div>`;

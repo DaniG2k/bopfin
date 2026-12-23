@@ -156,6 +156,153 @@ async fn missing_ffmpeg_only_disables_transcoding() {
     s.fails(Method::GET, "/stream/audio/1?transcode=opus", None, 503, "ffmpeg_unavailable").await;
 }
 
+// --- AirPlay ------------------------------------------------------------------------
+
+/// Fetches a link the way a receiver does: without a cookie or token.
+async fn receive(s: &Server, url: &str) -> reqwest::Response {
+    s.http.get(format!("{}{url}", s.url)).header("range", "bytes=2-5").send().await.unwrap()
+}
+
+#[tokio::test]
+async fn airplay_links_open_one_video_and_nothing_else() {
+    let (s, id) = with_movie(b"0123456789").await;
+    let created = s.request(Method::POST, "/stream/airplay").json(&json!({ "media_id": id })).send().await.unwrap();
+    assert_eq!((created.status(), &created.headers()["cache-control"]), (StatusCode::OK, &"no-store".parse().unwrap()));
+    let link: Value = created.json().await.unwrap();
+    let (url, token) = (str(&link["url"]), str(&link["token"]));
+    assert!(!url.contains(&s.token) && url == format!("/api/v1/stream/airplay/{token}/video"), "{url}");
+
+    let response = receive(&s, url).await;
+    assert_eq!(
+        (response.status(), &response.headers()["content-type"]),
+        (StatusCode::PARTIAL_CONTENT, &"video/mp4".parse().unwrap())
+    );
+    // The URL is a credential, so nothing on the way may keep what it leads to.
+    assert_eq!(response.headers()["cache-control"], "no-store");
+    assert_eq!(response.headers()["content-length"], "4");
+    assert_eq!(response.text().await.unwrap(), "2345");
+    assert_eq!(s.send(&format!("/stream/video/{id}"), &[]).await.headers()["cache-control"], "private, no-cache");
+    // A link is no way to sign in, neither for other files nor for the rest of the API.
+    for path in [format!("stream/airplay/{token}/index.m3u8"), format!("stream/airplay/{}/video", "0".repeat(64))] {
+        assert_eq!(receive(&s, &format!("/api/v1/{path}")).await.status(), 404, "{path}");
+    }
+    let as_bearer = s.http.get(format!("{}/api/v1/stream/video/{id}", s.url)).bearer_auth(token);
+    assert_eq!(as_bearer.send().await.unwrap().status(), 401);
+    assert_eq!(receive(&s, &format!("/api/v1/stream/video/{id}")).await.status(), 401);
+
+    for body in [json!({}), json!({ "media_id": "x" }), json!({ "media_id": id, "session_id": "x" })] {
+        s.fails(Method::POST, "/stream/airplay", Some(body), 400, "bad_request").await;
+    }
+    for body in [json!({ "media_id": "99" }), json!({ "session_id": "x" })] {
+        s.fails(Method::POST, "/stream/airplay", Some(body), 404, "not_found").await;
+    }
+
+    // Only its owner can take a link back.
+    let member = s.member().await;
+    let own = format!("/stream/airplay/{token}");
+    assert_eq!(member.call(Method::DELETE, &own, None).await.0, 404);
+    assert_eq!(receive(&s, url).await.status(), 206);
+    s.delete(&own).await;
+    assert_eq!(receive(&s, url).await.status(), 404);
+
+    // Signing out ends playback on the receiver.
+    let url = member.call(Method::POST, "/stream/airplay", Some(json!({ "media_id": id }))).await.1["url"].clone();
+    assert_eq!(receive(&s, str(&url)).await.status(), 206);
+    assert_eq!(member.call(Method::POST, "/auth/logout", None).await.0, 204);
+    assert_eq!(receive(&s, str(&url)).await.status(), 404);
+}
+
+#[tokio::test]
+async fn airplay_links_end_with_their_own_sign_in() {
+    let (s, id) = with_movie(b"0123456789").await;
+    let (member, elsewhere) = (s.member().await, s.member_again().await);
+    let request = || Some(json!({ "media_id": id }));
+    let here = member.call(Method::POST, "/stream/airplay", request()).await.1;
+    let there = elsewhere.call(Method::POST, "/stream/airplay", request()).await.1;
+
+    // Signing out on one device leaves what another one is playing alone.
+    assert_eq!(member.call(Method::POST, "/auth/logout", None).await.0, 204);
+    assert_eq!(receive(&s, str(&here["url"])).await.status(), 404);
+    assert_eq!(receive(&s, str(&there["url"])).await.status(), 206);
+    assert!(s.app.airplay.get(str(&here["token"])).is_none(), "the link is forgotten");
+
+    // An account takes all of its links with it.
+    let user = str(&s.get("/users").await["users"][1]["id"]).to_owned();
+    s.delete(&format!("/users/{user}")).await;
+    assert_eq!(receive(&s, str(&there["url"])).await.status(), 404);
+    assert!(s.app.airplay.get(str(&there["token"])).is_none(), "the link is forgotten");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn airplay_links_open_a_hls_session() {
+    if !has_ffmpeg() {
+        return;
+    }
+    let (s, ready, _) = with_films(&[]).await;
+    let session = s.post(&format!("/stream/hls/{ready}/start"), json!({})).await["session_id"].clone();
+    let request = json!({ "session_id": session });
+    // Knowing the id of somebody else's session is not enough.
+    let member = s.member().await;
+    assert_eq!(member.call(Method::POST, "/stream/airplay", Some(request.clone())).await.0, 404);
+
+    let link = s.post("/stream/airplay", request).await;
+    let base = str(&link["url"]).strip_suffix("index.m3u8").unwrap();
+    let playlist = receive(&s, str(&link["url"])).await;
+    assert_eq!(playlist.headers()["content-type"], "application/vnd.apple.mpegurl");
+    assert_eq!(playlist.headers()["cache-control"], "no-store");
+    // Paused players ask for nothing but the headers to keep their session: the receiver link
+    // needs no credentials, while the normal playlist URL still requires authentication.
+    let receiver_head = s.http.head(format!("{}{}", s.url, str(&link["url"]))).send().await.unwrap();
+    assert_eq!(receiver_head.headers()["cache-control"], "no-store");
+    assert_eq!((receiver_head.status().as_u16(), receiver_head.bytes().await.unwrap().len()), (200, 0));
+
+    let own = format!("/api/v1/stream/hls/{}/index.m3u8", str(&session));
+    let own_head = s.http.head(format!("{}{own}", s.url)).bearer_auth(&s.token).send().await.unwrap();
+    assert!(matches!(own_head.headers()["x-bopfin-hls-complete"].to_str().unwrap(), "true" | "false"));
+    assert_eq!((own_head.status().as_u16(), own_head.bytes().await.unwrap().len()), (200, 0));
+
+    // Wait briefly for the 10s test clip to finish encoding and report confirmed completion.
+    let mut confirmed = false;
+    for _ in 0..40 {
+        let probe = receive(&s, str(&link["url"])).await;
+        if probe.headers().get("x-bopfin-hls-complete").is_some_and(|v| v == "true") {
+            confirmed = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(confirmed, "finished HLS session should report x-bopfin-hls-complete: true");
+
+    // Explicit `completed: false` prevents auto-completion past the 93% watched threshold.
+    assert_eq!(
+        s.call(
+            Method::PUT,
+            &format!("/media/{ready}/progress"),
+            Some(json!({ "position_sec": 9.5, "duration_sec": 10.0, "completed": false })),
+        )
+        .await
+        .0,
+        204
+    );
+    let media = s.get(&format!("/media/{ready}")).await;
+    assert_eq!(media["item"]["completed"], false);
+    let playlist = playlist.text().await.unwrap();
+    assert!(playlist.starts_with("#EXTM3U\n#EXT-X-START:TIME-OFFSET=0,PRECISE=YES\n"), "{playlist}");
+    // Names are relative, so that segments are found behind the link as well.
+    assert!(playlist.lines().any(|line| line == "seg_00000.ts"), "{playlist}");
+    let segment = receive(&s, &format!("{base}seg_00000.ts")).await;
+    assert_eq!(
+        (segment.status(), &segment.headers()["content-type"]),
+        (StatusCode::OK, &"video/mp2t".parse().unwrap())
+    );
+    for bad in ["video", "ffmpeg.log", "seg_99999.ts", "..%2f..%2fbopfin.db"] {
+        assert_eq!(receive(&s, &format!("{base}{bad}")).await.status(), 404, "{bad}");
+    }
+    // The link ends with the session.
+    s.delete(&format!("/stream/hls/{}", str(&session))).await;
+    assert_eq!(receive(&s, str(&link["url"])).await.status(), 404);
+}
+
 // --- HLS ----------------------------------------------------------------------------
 
 const VIDEO: [&str; 8] = ["-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=10", "-f", "lavfi", "-i", "sine=d=10"];

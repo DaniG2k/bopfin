@@ -15,6 +15,7 @@ use sable_core_ext::network::SubnetMatcher;
 use tokio::sync::Semaphore;
 
 use crate::{
+    airplay::AirplayLinks,
     artwork::ArtStore,
     auth::LoginLimiter,
     db::Db,
@@ -156,6 +157,7 @@ pub struct Inner {
     pub artwork: ArtStore,
     pub scan: ScanManager,
     pub shuffle: ShuffleStore,
+    pub airplay: AirplayLinks,
     pub transcoder: Transcoder,
     pub login_limiter: LoginLimiter,
     /// Argon2 is memory-hard on purpose; this bounds how much of it runs at once.
@@ -188,6 +190,7 @@ impl AppState {
             artwork: ArtStore::open(data.join("artwork"))?,
             scan: ScanManager::default(),
             shuffle: ShuffleStore::default(),
+            airplay: AirplayLinks::default(),
             transcoder: Transcoder::new(data.join("transcodes"), Duration::from_secs(config.transcode_idle_secs))?,
             login_limiter: LoginLimiter::default(),
             password_slots: Arc::new(Semaphore::new(cores.clamp(1, 4))),
