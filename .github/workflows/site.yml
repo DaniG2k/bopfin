@@ -93,13 +93,18 @@ jobs:
           name: site-dist
           path: site/dist
 
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
       - name: Publish to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: site
-          command: pages deploy dist --project-name=bopfin
+          command: pages deploy dist --project-name=bopfin --branch=main
 
   deploy-github-pages:
     name: Deploy to GitHub Pages (Fallback)
@@ -199,10 +204,15 @@ jobs:
           name: docs-site-dist
           path: docs-site/dist
 
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
       - name: Publish to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: docs-site
-          command: pages deploy dist --project-name=bopfin-docs
+          command: pages deploy dist --project-name=bopfin-docs --branch=main
