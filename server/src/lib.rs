@@ -8,6 +8,7 @@ pub mod db;
 pub mod error;
 pub mod extract;
 pub mod ffmpeg;
+pub mod jellyfin;
 pub mod models;
 pub mod nfo;
 pub mod parser;

@@ -136,6 +136,15 @@ impl Default for Settings {
     }
 }
 
+/// A random value of `N` bytes as hexadecimal digits, made up the first time it is asked for
+/// and the same ever since. Not a setting: nothing shows or changes it.
+pub fn persistent_random<const N: usize>(conn: &Connection, key: &str) -> rusqlite::Result<String> {
+    let mut bytes = [0; N];
+    rand::fill(&mut bytes);
+    conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?1, ?2)", [key, &hex::encode(bytes)])?;
+    conn.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0))
+}
+
 impl Settings {
     pub fn load(conn: &Connection) -> rusqlite::Result<Self> {
         let get = |key: &str| {

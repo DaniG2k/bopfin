@@ -180,6 +180,31 @@ printf '%s\\n' '[Service]' 'Environment=BOPFIN_BIND=127.0.0.1:8096' | sudo tee /
   ],
 };
 
+export const clients: Guide = {
+  path: '/clients', label: 'Jellyfin Apps', icon: icons.tv,
+  title: 'Connect <em>Jellyfin apps</em>',
+  intro: 'Use native Apple TV, Android TV, mobile and music apps with your Bopfin server through the built-in Jellyfin 10.11 compatibility layer.',
+  sections: [
+    { id: 'supported', title: 'Supported apps',
+      body: `<p>Point any compatible Jellyfin client directly at your Bopfin server URL (for example <code>http://192.168.1.50:8096</code> on home Wi-Fi, or <code>https://bopfin.&lt;tailnet&gt;.ts.net</code> over Tailscale) and sign in with your normal Bopfin username and password.</p>
+        <ul><li><strong>Apple TV, iPhone &amp; iPad:</strong> Swiftfin and Infuse (native UI and playback).</li>
+        <li><strong>Android TV &amp; Google TV:</strong> Jellyfin for Android TV (targets the Jellyfin 10.11 API surface).</li>
+        <li><strong>Music on iOS &amp; Android:</strong> Finamp (original-quality files plus AAC, Opus and FLAC HLS transcoding).</li></ul>
+        <p><strong>Not supported:</strong> clients that load their interface from a Jellyfin server’s <code>/web/</code> directory (such as the WebView-based Jellyfin Mobile app and Jellyfin Media Player). For browsers, use Bopfin’s built-in web app or <a href="/airplay">Safari AirPlay</a>.</p>`,
+    },
+    { id: 'features', title: 'What syncs and plays',
+      body: `<ul><li><strong>Browsing &amp; discovery:</strong> Libraries, Movies, TV Shows, Seasons, Episodes, Continue Watching (Resume), Next Up, Latest, Artists, Albums, Tracks, Playlists, Genres and unified Search.</li>
+        <li><strong>Playback:</strong> Direct Play with HTTP byte ranges, device-profile negotiation, on-demand HLS video transcoding (MPEG-TS and fMP4 down to low mobile bitrates), audio HLS and progressive transcoding, plus WebVTT/SRT subtitles.</li>
+        <li><strong>Two-way state sync:</strong> Resume positions, watched status, play counts and favorites stay in sync between Jellyfin apps and Bopfin’s web interface.</li></ul>
+        <p>Compatibility is verified against the Jellyfin 10.11.11 OpenAPI contract, client SDKs and automated tests. If you hit an app-specific quirk on a physical device, please open an issue on ${external(repo, 'GitHub')}.</p>`,
+    },
+    { id: 'security', title: 'Security & reverse proxies',
+      body: `<p>The compatibility layer shares Bopfin’s Argon2id password verification, login rate limiting and per-user isolation. <code>/Users/Public</code> is always empty, image URLs require either authentication or a secret-derived tag, and query-string <code>api_key</code> tokens are accepted only on read-only <code>GET</code>/<code>HEAD</code> requests.</p>
+        <p>Bopfin redacts <code>api_key</code> and <code>token</code> query values in its own logs. If you place a reverse proxy in front of Bopfin, use HTTPS and strip query strings from proxy access logs.</p>`,
+    },
+  ],
+};
+
 export const airplay: Guide = {
   path: '/airplay', label: 'AirPlay & Apple TV', icon: icons.airplay,
   title: 'AirPlay <em>&amp; Apple TV</em>',
@@ -187,7 +212,7 @@ export const airplay: Guide = {
   sections: [
     { id: 'cast', title: 'Cast from Safari',
       body: `<p>Open Bopfin in <strong>Safari</strong> on iPhone, iPad or Mac and start any movie or episode. Whenever an AirPlay receiver is available on your network, the <strong>AirPlay</strong> button appears in the Cinema player controls next to Full Screen.</p>
-        <p>Tap or click it to choose your Apple TV or AirPlay-compatible TV. Bopfin switches AirPlay-capable WebKit browsers to native HLS automatically so both Direct Play and server-transcoded streams can hand off cleanly to the receiver.</p>
+        <p>Tap or click it to choose your Apple TV or AirPlay-compatible TV. Bopfin switches AirPlay-capable WebKit browsers to native HLS automatically so both Direct Play and server-transcoded streams can hand off cleanly to the receiver. Prefer a native Apple TV app instead? Connect Swiftfin or Infuse via <a href="/clients">Jellyfin Apps</a>.</p>
         <p>Other browsers (Chrome, Firefox and Edge) continue using <code>hls.js</code>.</p>`,
     },
     { id: 'network', title: 'Network & Tailscale requirements',

@@ -116,6 +116,12 @@ pub fn user_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<User> {
 #[derive(Clone, Debug)]
 pub struct SignIn(pub String);
 
+impl SignIn {
+    pub fn of_token(token: &str) -> Self {
+        Self(token_hash(token))
+    }
+}
+
 /// The user a session belongs to, unless it has ended.
 pub fn find_session(conn: &Connection, SignIn(hash): &SignIn) -> rusqlite::Result<Option<User>> {
     conn.prepare_cached(
@@ -124,6 +130,51 @@ pub fn find_session(conn: &Connection, SignIn(hash): &SignIn) -> rusqlite::Resul
     )?
     .query_row((hash, chrono::Utc::now().timestamp()), user_from_row)
     .optional()
+}
+
+/// Checks a username and password within the limits for `client`, and starts a session.
+pub async fn sign_in(app: &AppState, client: IpAddr, username: &str, password: String) -> ApiResult<(User, String)> {
+    app.login_limiter.attempt(client, username)?;
+    let name = username.trim().to_owned();
+    let found = app
+        .db
+        .call(move |conn| {
+            Ok(conn
+                .query_row(
+                    "SELECT id, username, role, created_at, password_hash FROM users WHERE username = ?1",
+                    [name],
+                    |r| Ok((user_from_row(r)?, r.get::<_, String>(4)?)),
+                )
+                .optional()?)
+        })
+        .await?;
+    let (user, hash) = found.unzip();
+    let valid = verify_password(app, password, hash).await?;
+    let Some(user) = user.filter(|_| valid) else {
+        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "invalid_credentials", "Wrong username or password"));
+    };
+    app.login_limiter.succeeded(client, username);
+    let id = user.id.0;
+    let token = app.db.call(move |conn| Ok(create_session(conn, id)?)).await?;
+    Ok((user, token))
+}
+
+/// The first of the tokens that belongs to a session, as the user and what identifies it.
+pub async fn authenticate(app: &AppState, tokens: Vec<String>) -> ApiResult<Option<(User, SignIn)>> {
+    if tokens.is_empty() {
+        return Ok(None);
+    }
+    app.db
+        .call(move |conn| {
+            for token in &tokens {
+                let sign_in = SignIn::of_token(token);
+                if let Some(user) = find_session(conn, &sign_in)? {
+                    return Ok(Some((user, sign_in)));
+                }
+            }
+            Ok(None)
+        })
+        .await
 }
 
 /// Headers that put the session into the browser, or remove it when `token` is empty. A
@@ -190,32 +241,25 @@ pub struct Admin(pub User);
 
 pub async fn require_auth(State(app): State<AppState>, mut request: Request, next: Next) -> Result<Response, ApiError> {
     let tokens = tokens_from_headers(request.headers());
-    if !tokens.is_empty() && bearer_token(request.headers()).is_none() && is_cross_site_change(&request) {
+    if !tokens.is_empty() && bearer_token(request.headers()).is_none() {
+        refuse_cross_site_change(&request)?;
+    }
+    let found = authenticate(&app, tokens).await?;
+    let (user, sign_in) = found.ok_or_else(|| ApiError::unauthorized("Please sign in"))?;
+    request.extensions_mut().insert(AuthUser(user));
+    request.extensions_mut().insert(sign_in);
+    Ok(next.run(request).await)
+}
+
+pub fn refuse_cross_site_change(request: &Request) -> ApiResult<()> {
+    if is_cross_site_change(request) {
         return Err(ApiError::new(
             StatusCode::FORBIDDEN,
             "csrf_rejected",
             "This request came from another website and was refused",
         ));
     }
-    let found = if tokens.is_empty() {
-        None
-    } else {
-        app.db
-            .call(move |conn| {
-                for token in &tokens {
-                    let sign_in = SignIn(token_hash(token));
-                    if let Some(user) = find_session(conn, &sign_in)? {
-                        return Ok(Some((user, sign_in)));
-                    }
-                }
-                Ok(None)
-            })
-            .await?
-    };
-    let (user, sign_in) = found.ok_or_else(|| ApiError::unauthorized("Please sign in"))?;
-    request.extensions_mut().insert(AuthUser(user));
-    request.extensions_mut().insert(sign_in);
-    Ok(next.run(request).await)
+    Ok(())
 }
 
 /// Browsers attach the session cookie to requests that other websites make them send.

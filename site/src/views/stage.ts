@@ -10,44 +10,37 @@ let homeTab = 0;
 let showTab = 0;
 let previewPalette: string = PREVIEW_THEMES[0].id;
 
+const paletteName = (): string => (PREVIEW_THEMES.find((t) => t.id === previewPalette) ?? PREVIEW_THEMES[0]).name;
+
 function paletteBar(): string {
-  const active = PREVIEW_THEMES.find((t) => t.id === previewPalette) ?? PREVIEW_THEMES[0];
   return `<div class="palette-picker" role="group" aria-label="Preview color theme">
-    <span class="palette-label">${active.name}</span>
-    <div class="palette-dots">${PREVIEW_THEMES.map(
-      (t) =>
-        `<button type="button" class="palette-dot palette-${t.id}" data-action="preview-palette" data-palette="${t.id}" aria-pressed="${t.id === previewPalette}" aria-label="${t.name} theme" title="${t.name}"></button>`,
-    ).join('')}</div>
+    <span class="palette-label">${paletteName()}</span>
+    ${PREVIEW_THEMES.map(
+      ({ id, name }) =>
+        `<button type="button" class="palette-dot palette-${id}" data-action="preview-palette" data-palette="${id}" aria-pressed="${id === previewPalette}" aria-label="${name} theme" title="${name}"></button>`,
+    ).join('')}
   </div>`;
 }
 
-function appBar(active: 'movies' | 'music'): string {
+/** The app's own navbar, and the only tab switcher in the window. */
+function appBar(): string {
   return `<div class="app-bar">
     <span class="app-brand">${sharkMark('stage')}<span>bopfin</span></span>
-    <div class="app-nav" role="group" aria-label="Dashboard view">
-      <button type="button" data-action="stage" data-index="0" aria-current="${active === 'movies' ? 'page' : 'false'}">Movies &amp; TV</button>
-      <button type="button" data-action="stage" data-index="1" aria-current="${active === 'music' ? 'page' : 'false'}">Music</button>
-    </div>
-    <span class="app-search" aria-hidden="true">Search 420 titles, 25k tracks…</span>
+    ${options('Library', 'stage', [`${icons.film} Movies &amp; TV`, `${icons.music} Music`], homeTab)}
+    <span class="app-search" aria-hidden="true">${icons.search} Search <kbd>⌘K</kbd></span>
     ${paletteBar()}
   </div>`;
 }
 
 function panel(home: boolean): string {
-  const cinema = icons.film + (home ? ' Movies & TV' : ' Movies & TV Dashboard');
-  const music = icons.music + (home ? ' Music' : ' Music Shuffle & Playlists');
   if (home) {
-    return `<div class="window-head">
-      <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
-      ${options('Product preview', 'stage', [cinema, music], homeTab)}
-      <span class="live"><i></i> Live preview</span>
-    </div>
-    <div class="app-shell" data-preview-palette="${previewPalette}">
-      ${appBar(homeTab ? 'music' : 'movies')}
+    return `<div class="app-shell" data-preview-palette="${previewPalette}">
+      ${appBar()}
       <div class="app-body">${homeTab ? renderMusic(true) : renderCinema()}</div>
     </div>`;
   }
-  return `${options('Showcase', 'stage', [music, cinema, icons.chip + ' Hardware Transcoding'], showTab)}
+  const tabs = [`${icons.music} Music Shuffle &amp; Playlists`, `${icons.film} Movies &amp; TV Dashboard`, `${icons.chip} Hardware Transcoding`];
+  return `${options('Showcase', 'stage', tabs, showTab)}
     <div class="card demo app-shell" data-preview-palette="${previewPalette}">
       ${showTab === 2 ? '' : `<div class="showcase-palette">${paletteBar()}</div>`}
       ${[() => renderMusic(false), renderCinema, renderTranscode][showTab]()}
@@ -77,9 +70,8 @@ export function switchPalette(el: HTMLElement): void {
   previewPalette = next;
   const shell = document.querySelector<HTMLElement>('.app-shell');
   if (shell) shell.dataset.previewPalette = next;
-  const active = PREVIEW_THEMES.find((t) => t.id === next)!;
   document.querySelectorAll<HTMLElement>('.palette-label').forEach((node) => {
-    node.textContent = active.name;
+    node.textContent = paletteName();
   });
   document.querySelectorAll<HTMLElement>('[data-action="preview-palette"]').forEach((btn) => {
     btn.setAttribute('aria-pressed', String(btn.dataset.palette === next));

@@ -113,6 +113,11 @@ impl Server {
         self.expect(Method::PUT, path, Some(body)).await
     }
 
+    /// Changes some of the server's settings.
+    pub async fn settings(&self, patch: Value) {
+        self.expect(Method::PATCH, "/settings", Some(patch)).await;
+    }
+
     pub async fn delete(&self, path: &str) -> Value {
         self.expect(Method::DELETE, path, None).await
     }

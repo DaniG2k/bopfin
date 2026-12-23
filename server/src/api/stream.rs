@@ -14,6 +14,7 @@ use axum::{
 };
 use futures_util::StreamExt;
 use rusqlite::{Connection, OptionalExtension};
+use sable_encoding::hls::SegmentFormat;
 use serde::{Deserialize, Serialize};
 
 use super::extract::{self, OptionalBody, Params, PathId, blank};
@@ -25,14 +26,14 @@ use crate::{
     models::Id,
     parser, paths, queries,
     state::AppState,
-    streaming::{self, AudioFormat},
+    streaming::{self, AudioCodec, AudioContainer, AudioTarget},
     subtitles as subs,
-    transcoder::{PLAYLIST, Plan, Quality, Source, Started},
+    transcoder::{AudioPlan, PLAYLIST, Plan, Quality, Source, Started, Target},
 };
 
 const REVALIDATE: &str = "private, no-cache";
-const NO_STORE: &str = "no-store";
-const HLS_PLAYLIST: &str = "application/vnd.apple.mpegurl";
+pub(crate) const NO_STORE: &str = "no-store";
+pub(crate) const HLS_PLAYLIST: &str = "application/vnd.apple.mpegurl";
 const HLS_COMPLETE_HEADER: &str = "x-bopfin-hls-complete";
 const HLS_SEGMENT: &str = "video/mp2t";
 
@@ -53,7 +54,8 @@ fn resolve(root: &str, rel: &str) -> ApiResult<PathBuf> {
     })
 }
 
-async fn library_file(app: &AppState, table: &'static str, id: Id) -> ApiResult<PathBuf> {
+/// Absolute path of the file behind a row of `media_items` or `tracks`.
+pub(crate) async fn library_file(app: &AppState, table: &'static str, id: Id) -> ApiResult<PathBuf> {
     app.db
         .call(move |conn| {
             let (root, rel) = location(conn, table, id)?;
@@ -96,25 +98,34 @@ pub async fn audio(
     headers: HeaderMap,
 ) -> ApiResult<Response> {
     let path = library_file(&app, "tracks", id).await?;
-    let format = match query.transcode {
+    let (container, codec) = match query.transcode {
         AudioTranscode::None => {
             return streaming::serve_file(&path, streaming::mime_for(&path), REVALIDATE, &headers).await;
         }
-        AudioTranscode::Opus => AudioFormat::Opus,
-        AudioTranscode::Aac => AudioFormat::Aac,
+        AudioTranscode::Opus => (AudioContainer::Ogg, AudioCodec::Opus),
+        AudioTranscode::Aac => (AudioContainer::Adts, AudioCodec::Aac),
     };
-    let bitrate = query.bitrate.unwrap_or(192).clamp(32, 320);
-    streaming::transcode_audio(&app.ffmpeg, &app.audio_slots, &path, format, bitrate).await
+    let kbps = query.bitrate.unwrap_or(AudioTarget::DEFAULT_KBPS).clamp(AudioTarget::MIN_KBPS, AudioTarget::MAX_KBPS);
+    let target = AudioTarget::stereo(codec, kbps);
+    streaming::transcode_audio(&app.ffmpeg, &app.audio_slots, &path, container, target).await
 }
 
 // --- HLS ----------------------------------------------------------------------------
 
 #[derive(Default, Deserialize)]
 pub struct HlsRequest {
-    quality: Option<Quality>,
+    pub quality: Option<Quality>,
     /// Index of the audio stream as listed by `GET /media/:id`.
-    audio_track: Option<i64>,
-    start_sec: Option<f64>,
+    pub audio_track: Option<i64>,
+    pub start_sec: Option<f64>,
+    /// See [`Plan::whole_timeline`].
+    #[serde(skip)]
+    pub whole_timeline: bool,
+    /// See [`Plan::target`].
+    #[serde(skip)]
+    pub target: Option<Target>,
+    #[serde(skip)]
+    pub segments: SegmentFormat,
 }
 
 pub async fn hls_start(
@@ -123,6 +134,11 @@ pub async fn hls_start(
     PathId(id): PathId<Id>,
     OptionalBody(request): OptionalBody<HlsRequest>,
 ) -> ApiResult<Json<Started>> {
+    start_hls(&app, user.id(), id, request).await.map(Json)
+}
+
+/// Starts a transcoder session that belongs to `user_id`.
+pub(crate) async fn start_hls(app: &AppState, user_id: i64, id: Id, request: HlsRequest) -> ApiResult<Started> {
     let start_sec = request.start_sec.unwrap_or(0.0);
     if !start_sec.is_finite() || start_sec < 0.0 {
         return Err(ApiError::bad_request("start_sec must not be negative"));
@@ -131,12 +147,35 @@ pub async fn hls_start(
     if !app.ffmpeg.available {
         return Err(ApiError::ffmpeg_missing());
     }
-    let plan =
-        Plan { source, quality: request.quality.unwrap_or_default(), start_sec, can_tonemap: app.ffmpeg.can_tonemap };
+    let plan = Plan {
+        source,
+        quality: request.quality.unwrap_or_default(),
+        start_sec,
+        can_tonemap: app.ffmpeg.can_tonemap,
+        whole_timeline: request.whole_timeline,
+        target: request.target,
+        segments: request.segments,
+    };
     let detector = app.clone();
     let accel = tokio::task::spawn_blocking(move || detector.hw_accel()).await?;
     let max_jobs = app.settings.read().max_transcode_jobs;
-    app.transcoder.start(&app.ffmpeg, &plan, accel, user.id(), max_jobs).await.map(Json)
+    app.transcoder.start(&app.ffmpeg, &plan, accel, user_id, max_jobs).await
+}
+
+/// Starts a transcoder session for a track, whose segments are part of a playlist of all of it.
+pub(crate) async fn start_audio_hls(
+    app: &AppState,
+    user_id: i64,
+    track: Id,
+    target: AudioTarget,
+    segments: SegmentFormat,
+    start_sec: f64,
+) -> ApiResult<Started> {
+    let path = library_file(app, "tracks", track).await?;
+    if !app.ffmpeg.available {
+        return Err(ApiError::ffmpeg_missing());
+    }
+    app.transcoder.start_audio(&app.ffmpeg, &AudioPlan { path, target, segments, start_sec }, user_id).await
 }
 
 fn load_source(conn: &Connection, id: Id, audio_track: Option<i64>) -> ApiResult<Source> {
@@ -180,7 +219,7 @@ async fn hls_read(app: &AppState, user: &AuthUser, id: &str, name: &str) -> ApiR
     }
 }
 
-fn hls_response(mime: &'static str, body: impl Into<Body>) -> Response {
+pub(crate) fn hls_response(mime: &'static str, body: impl Into<Body>) -> Response {
     ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, NO_STORE)], body.into()).into_response()
 }
 
@@ -341,6 +380,20 @@ pub async fn subtitles(State(app): State<AppState>, Path((id, track)): Path<(Str
     let missing = || ApiError::not_found("Subtitle track");
     let id: Id = id.parse().map_err(|_| missing())?;
     let Id(index) = track.strip_suffix(".vtt").and_then(|t| t.parse().ok()).ok_or_else(missing)?;
+    let vtt = subtitle_vtt(&app, id, index).await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, HeaderValue::from_static("text/vtt; charset=utf-8")),
+            (header::CACHE_CONTROL, HeaderValue::from_static(REVALIDATE)),
+        ],
+        vtt,
+    )
+        .into_response())
+}
+
+/// A subtitle track of a video as WebVTT, wherever it comes from.
+pub(crate) async fn subtitle_vtt(app: &AppState, id: Id, index: i64) -> ApiResult<Vec<u8>> {
+    let missing = || ApiError::not_found("Subtitle track");
     let track = app
         .db
         .call(move |conn| {
@@ -362,21 +415,13 @@ pub async fn subtitles(State(app): State<AppState>, Path((id, track)): Path<(Str
             .ok_or_else(missing)
         })
         .await?;
-    let vtt = match &track.sidecar {
+    match &track.sidecar {
         Some(rel) => {
             let bytes = tokio::fs::read(resolve(&track.root, rel)?).await?;
-            subs::to_vtt(&bytes, &parser::split_ext(rel).1).ok_or_else(missing)?.into_bytes()
+            Ok(subs::to_vtt(&bytes, &parser::split_ext(rel).1).ok_or_else(missing)?.into_bytes())
         }
-        None => extract_embedded(&app, id, index, &track).await?,
-    };
-    Ok((
-        [
-            (header::CONTENT_TYPE, HeaderValue::from_static("text/vtt; charset=utf-8")),
-            (header::CACHE_CONTROL, HeaderValue::from_static(REVALIDATE)),
-        ],
-        vtt,
-    )
-        .into_response())
+        None => extract_embedded(app, id, index, &track).await,
+    }
 }
 
 /// FFmpeg has to read the whole video to collect a subtitle track, so results are cached.
@@ -432,13 +477,26 @@ pub async fn artwork(
     headers: HeaderMap,
 ) -> ApiResult<Response> {
     let (hash, mime) = app.db.call(move |conn| queries::artwork(conn, &kind, &id)).await?;
+    serve_artwork(&app, &hash, mime, VERSIONED_ARTWORK, &headers).await
+}
+
+/// Artwork URLs contain a version, so a changed image gets a new URL.
+pub(crate) const VERSIONED_ARTWORK: &str = "private, max-age=2592000";
+
+/// Sends an image from the artwork store, unless the client has it.
+pub(crate) async fn serve_artwork(
+    app: &AppState,
+    hash: &str,
+    mime: String,
+    cache: &'static str,
+    headers: &HeaderMap,
+) -> ApiResult<Response> {
     let etag = format!("\"{hash}\"");
-    // Artwork URLs contain a version, so a changed image gets a new URL.
-    let cache = [(header::ETAG, etag.clone()), (header::CACHE_CONTROL, "private, max-age=2592000".to_owned())];
-    if is_cached(&headers, &etag) {
+    let cache = [(header::ETAG, etag.clone()), (header::CACHE_CONTROL, cache.to_owned())];
+    if is_cached(headers, &etag) {
         return Ok((StatusCode::NOT_MODIFIED, cache).into_response());
     }
-    let bytes = tokio::fs::read(app.artwork.path(&hash)).await.map_err(|_| ApiError::not_found("Artwork"))?;
+    let bytes = tokio::fs::read(app.artwork.path(hash)).await.map_err(|_| ApiError::not_found("Artwork"))?;
     Ok((cache, [(header::CONTENT_TYPE, mime)], bytes).into_response())
 }
 

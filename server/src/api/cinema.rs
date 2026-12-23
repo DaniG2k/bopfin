@@ -238,14 +238,7 @@ pub async fn media(user: AuthUser, State(app): State<AppState>, PathId(id): Path
     app.db
         .call(move |conn| {
             let next = queries::id_list(conn, queries::NEXT_EPISODE, [id])?;
-            let similar = queries::id_list(
-                conn,
-                "SELECT o.id FROM media_items o, json_each(o.genres) g
-                 WHERE o.kind = 'movie' AND o.id != ?1 AND g.value IN (
-                     SELECT value FROM media_items m, json_each(m.genres) WHERE m.id = ?1 AND m.kind = 'movie')
-                 GROUP BY o.id ORDER BY count(*) DESC, o.rating DESC, o.id LIMIT 12",
-                [id],
-            )?;
+            let similar = queries::id_list(conn, queries::SIMILAR_MOVIES, (id, 12))?;
             let ids: Vec<i64> = [id.0].into_iter().chain(next.iter().copied()).chain(similar).collect();
             let mut items = queries::media_by_ids(conn, user.id(), &ids)?.into_iter().peekable();
             let item = items.next_if(|item| item.id == id).ok_or_else(|| ApiError::not_found("Media item"))?;
@@ -260,11 +253,11 @@ pub async fn media(user: AuthUser, State(app): State<AppState>, PathId(id): Path
         .await
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 pub struct ProgressRequest {
-    position_sec: f64,
-    duration_sec: Option<f64>,
-    completed: Option<bool>,
+    pub position_sec: f64,
+    pub duration_sec: Option<f64>,
+    pub completed: Option<bool>,
 }
 
 pub async fn set_progress(
@@ -273,33 +266,35 @@ pub async fn set_progress(
     PathId(id): PathId<Id>,
     Body(request): Body<ProgressRequest>,
 ) -> ApiResult<StatusCode> {
+    app.db.call(move |conn| save_progress(conn, user.id(), id, &request)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Remembers how far a movie or episode was watched. The beginning means not at all.
+pub(crate) fn save_progress(conn: &Connection, user_id: i64, id: Id, request: &ProgressRequest) -> ApiResult<()> {
     let position = request.position_sec;
     if !position.is_finite() || position < 0.0 || request.duration_sec.is_some_and(|d| !d.is_finite() || d < 0.0) {
         return Err(ApiError::bad_request("position_sec and duration_sec must not be negative"));
     }
-    app.db
-        .call(move |conn| {
-            let runtime: f64 = conn
-                .prepare_cached("SELECT runtime_sec FROM media_items WHERE id = ?1")?
-                .query_row([id], |r| r.get(0))
-                .or_not_found("Media item")?;
-            let duration = request.duration_sec.filter(|d| *d > 0.0).or((runtime > 0.0).then_some(runtime));
-            let completed = request.completed.unwrap_or_else(|| duration.is_some_and(|d| position >= d * WATCHED));
-            if position == 0.0 && !completed {
-                // "Mark as unwatched".
-                conn.execute("DELETE FROM media_progress WHERE user_id = ?1 AND media_id = ?2", (user.id(), id))?;
-            } else {
-                conn.prepare_cached(
-                    "INSERT INTO media_progress (user_id, media_id, position_sec, duration_sec, completed, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                     ON CONFLICT (user_id, media_id) DO UPDATE SET position_sec = excluded.position_sec,
-                         duration_sec = excluded.duration_sec, completed = excluded.completed, updated_at = excluded.updated_at",
-                )?
-                .execute((user.id(), id, position, duration, completed, db::now()))?;
-            }
-            Ok(StatusCode::NO_CONTENT)
-        })
-        .await
+    let runtime: f64 = conn
+        .prepare_cached("SELECT runtime_sec FROM media_items WHERE id = ?1")?
+        .query_row([id], |r| r.get(0))
+        .or_not_found("Media item")?;
+    let duration = request.duration_sec.filter(|d| *d > 0.0).or((runtime > 0.0).then_some(runtime));
+    let completed = request.completed.unwrap_or_else(|| duration.is_some_and(|d| position >= d * WATCHED));
+    if position == 0.0 && !completed {
+        // "Mark as unwatched".
+        conn.execute("DELETE FROM media_progress WHERE user_id = ?1 AND media_id = ?2", (user_id, id))?;
+    } else {
+        conn.prepare_cached(
+            "INSERT INTO media_progress (user_id, media_id, position_sec, duration_sec, completed, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (user_id, media_id) DO UPDATE SET position_sec = excluded.position_sec,
+                 duration_sec = excluded.duration_sec, completed = excluded.completed, updated_at = excluded.updated_at",
+        )?
+        .execute((user_id, id, position, duration, completed, db::now()))?;
+    }
+    Ok(())
 }
 
 pub async fn add_favorite(
@@ -307,16 +302,8 @@ pub async fn add_favorite(
     State(app): State<AppState>,
     PathId(id): PathId<Id>,
 ) -> ApiResult<StatusCode> {
-    app.db
-        .call(move |conn| {
-            conn.query_row("SELECT 1 FROM media_items WHERE id = ?1", [id], |_| Ok(())).or_not_found("Media item")?;
-            conn.execute(
-                "INSERT OR IGNORE INTO media_favorites (user_id, media_id, created_at) VALUES (?1, ?2, ?3)",
-                (user.id(), id, db::now()),
-            )?;
-            Ok(StatusCode::NO_CONTENT)
-        })
-        .await
+    app.db.call(move |conn| set_favorite(conn, user.id(), id, true)).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn remove_favorite(
@@ -324,10 +311,20 @@ pub async fn remove_favorite(
     State(app): State<AppState>,
     PathId(id): PathId<Id>,
 ) -> ApiResult<StatusCode> {
-    app.db
-        .call(move |conn| {
-            conn.execute("DELETE FROM media_favorites WHERE user_id = ?1 AND media_id = ?2", (user.id(), id))?;
-            Ok(StatusCode::NO_CONTENT)
-        })
-        .await
+    app.db.call(move |conn| set_favorite(conn, user.id(), id, false)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Adds a movie or episode to the favorites of a user, or removes it.
+pub(crate) fn set_favorite(conn: &Connection, user_id: i64, id: Id, favorite: bool) -> ApiResult<()> {
+    if favorite {
+        conn.query_row("SELECT 1 FROM media_items WHERE id = ?1", [id], |_| Ok(())).or_not_found("Media item")?;
+        conn.execute(
+            "INSERT OR IGNORE INTO media_favorites (user_id, media_id, created_at) VALUES (?1, ?2, ?3)",
+            (user_id, id, db::now()),
+        )?;
+    } else {
+        conn.execute("DELETE FROM media_favorites WHERE user_id = ?1 AND media_id = ?2", (user_id, id))?;
+    }
+    Ok(())
 }

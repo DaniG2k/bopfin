@@ -5,6 +5,7 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
+use rusqlite::Connection;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -214,23 +215,25 @@ pub async fn artist(user: AuthUser, State(app): State<AppState>, PathId(id): Pat
         .await
 }
 
-fn require_track(conn: &rusqlite::Connection, id: Id) -> ApiResult<()> {
+fn require_track(conn: &Connection, id: Id) -> ApiResult<()> {
     conn.prepare_cached("SELECT 1 FROM tracks WHERE id = ?1")?.query_row([id], |_| Ok(())).or_not_found("Track")
 }
 
 pub async fn scrobble(user: AuthUser, State(app): State<AppState>, PathId(id): PathId<Id>) -> ApiResult<StatusCode> {
-    app.db
-        .call(move |conn| {
-            require_track(conn, id)?;
-            conn.execute(
-                "INSERT INTO track_plays (user_id, track_id, play_count, last_played_at) VALUES (?1, ?2, 1, ?3)
-                 ON CONFLICT (user_id, track_id) DO UPDATE SET play_count = play_count + 1,
-                     last_played_at = excluded.last_played_at",
-                (user.id(), id, db::now()),
-            )?;
-            Ok(StatusCode::NO_CONTENT)
-        })
-        .await
+    app.db.call(move |conn| count_play(conn, user.id(), id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Counts a track as played once more.
+pub(crate) fn count_play(conn: &Connection, user_id: i64, id: Id) -> ApiResult<()> {
+    require_track(conn, id)?;
+    conn.execute(
+        "INSERT INTO track_plays (user_id, track_id, play_count, last_played_at) VALUES (?1, ?2, 1, ?3)
+         ON CONFLICT (user_id, track_id) DO UPDATE SET play_count = play_count + 1,
+             last_played_at = excluded.last_played_at",
+        (user_id, id, db::now()),
+    )?;
+    Ok(())
 }
 
 pub async fn add_favorite(
@@ -238,16 +241,8 @@ pub async fn add_favorite(
     State(app): State<AppState>,
     PathId(id): PathId<Id>,
 ) -> ApiResult<StatusCode> {
-    app.db
-        .call(move |conn| {
-            require_track(conn, id)?;
-            conn.execute(
-                "INSERT OR IGNORE INTO track_favorites (user_id, track_id, created_at) VALUES (?1, ?2, ?3)",
-                (user.id(), id, db::now()),
-            )?;
-            Ok(StatusCode::NO_CONTENT)
-        })
-        .await
+    app.db.call(move |conn| set_favorite(conn, user.id(), id, true)).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn remove_favorite(
@@ -255,12 +250,22 @@ pub async fn remove_favorite(
     State(app): State<AppState>,
     PathId(id): PathId<Id>,
 ) -> ApiResult<StatusCode> {
-    app.db
-        .call(move |conn| {
-            conn.execute("DELETE FROM track_favorites WHERE user_id = ?1 AND track_id = ?2", (user.id(), id))?;
-            Ok(StatusCode::NO_CONTENT)
-        })
-        .await
+    app.db.call(move |conn| set_favorite(conn, user.id(), id, false)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Adds a track to the favorites of a user, or removes it.
+pub(crate) fn set_favorite(conn: &Connection, user_id: i64, id: Id, favorite: bool) -> ApiResult<()> {
+    if favorite {
+        require_track(conn, id)?;
+        conn.execute(
+            "INSERT OR IGNORE INTO track_favorites (user_id, track_id, created_at) VALUES (?1, ?2, ?3)",
+            (user_id, id, db::now()),
+        )?;
+    } else {
+        conn.execute("DELETE FROM track_favorites WHERE user_id = ?1 AND track_id = ?2", (user_id, id))?;
+    }
+    Ok(())
 }
 
 // --- Shuffle ------------------------------------------------------------------------

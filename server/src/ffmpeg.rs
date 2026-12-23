@@ -120,6 +120,11 @@ impl Ffmpeg {
         this
     }
 
+    /// Whether this build comes with an encoder, by FFmpeg's name for it.
+    pub fn has_encoder(&self, name: &str) -> bool {
+        self.encoders.split_whitespace().any(|word| word == name)
+    }
+
     /// Finds the first hardware encoder that can actually encode a frame on this machine.
     pub fn detect_hw_accel(&self) -> HwAccel {
         HwAccel::CANDIDATES

@@ -157,6 +157,8 @@ flowchart LR
 
 The API uses `/api/v1`. Status, the active custom background, setup and login are public. So are temporary AirPlay links, which carry their own credential in the URL. Other routes require an `HttpOnly`, `SameSite=Lax` session cookie (`bopfin_session`) or `Authorization: Bearer <token>`. See the [API contract](docs/API_CONTRACT.md) and [route reference](https://docs.bopfin.com/api).
 
+Native Jellyfin apps can connect to the same address with a Bopfin account, through a [compatible subset](docs/API_CONTRACT.md#7-jellyfin-compatibility) of Jellyfin's 10.11 API, including HLS for video and for music. It was checked against the source code of Jellyfin for Android TV 0.20.3, Finamp 1.0.2 and Swiftfin 1.4, but not yet with the apps on real devices.
+
 | Method | Path under `/api/v1` | Purpose |
 | :--- | :--- | :--- |
 | GET | `/system/status` | Version, counts, hardware, background and `supporter_tier` |

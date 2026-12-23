@@ -17,7 +17,7 @@ import {
 import { initSupportThanks, previewTier } from './views/support';
 import { cinemaActions } from './views/cinema';
 import { switchOS } from './views/install';
-import { musicActions, namePlaylist } from './views/music';
+import { musicActions, namePlaylist, seek } from './views/music';
 import { renderStage, switchPalette, switchStage } from './views/stage';
 import { switchHardware } from './views/transcode';
 
@@ -297,8 +297,9 @@ document.addEventListener('click', (event) => {
 });
 
 document.addEventListener('input', (event) => {
-  if (event.target instanceof HTMLInputElement && event.target.id === 'playlist-name')
-    namePlaylist(event.target.value);
+  if (!(event.target instanceof HTMLInputElement)) return;
+  if (event.target.id === 'playlist-name') namePlaylist(event.target.value);
+  if (event.target.id === 'seek') seek(event.target.valueAsNumber);
 });
 window.addEventListener('popstate', () => mount());
 window.addEventListener('resize', () => {

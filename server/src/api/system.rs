@@ -6,7 +6,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::AsyncReadExt;
@@ -163,28 +163,7 @@ pub async fn login(
     headers: HeaderMap,
     Body(request): Body<LoginRequest>,
 ) -> ApiResult<Response> {
-    app.login_limiter.attempt(client, &request.username)?;
-    let username = request.username.trim().to_owned();
-    let found = app
-        .db
-        .call(move |conn| {
-            Ok(conn
-                .query_row(
-                    "SELECT id, username, role, created_at, password_hash FROM users WHERE username = ?1",
-                    [username],
-                    |r| Ok((auth::user_from_row(r)?, r.get::<_, String>(4)?)),
-                )
-                .optional()?)
-        })
-        .await?;
-    let (user, hash) = found.unzip();
-    let valid = auth::verify_password(&app, request.password, hash).await?;
-    let Some(user) = user.filter(|_| valid) else {
-        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "invalid_credentials", "Wrong username or password"));
-    };
-    app.login_limiter.succeeded(client, &request.username);
-    let id = user.id.0;
-    let token = app.db.call(move |conn| Ok(auth::create_session(conn, id)?)).await?;
+    let (user, token) = auth::sign_in(&app, client, &request.username, request.password).await?;
     Ok(signed_in(StatusCode::OK, &user, &token, &headers))
 }
 

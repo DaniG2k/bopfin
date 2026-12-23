@@ -15,6 +15,7 @@ Bopfin enforces defense-in-depth defaults across the stack:
 
 - **Password Hashing**: Argon2id with per-user cryptographic salts.
 - **Session Management**: `HttpOnly`, `SameSite=Lax` cookies (`bopfin_session`) and Bearer tokens with strict role checks (`admin` vs `member`).
+- **Jellyfin Compatibility API**: Separate credentials handling that never applies to `/api/v1` and ignores cookies. Users can only reach their own data, usernames are not listed publicly, artwork needs a session or an unguessable tag, and tokens in URLs are limited to `GET`/`HEAD` and redacted from logs.
 - **Filesystem Sandboxing**: Canonicalized path verification prevents path traversal outside configured library roots.
 - **Verified Binary Distribution**: [`install.sh`](install.sh) enforces mandatory SHA-256 checksum verification against release `SHA256SUMS` before extracting or installing any downloaded archive.
 - **Hardened Service Runtime**: The provisioned `bopfin.service` systemd unit runs as a dedicated unprivileged `bopfin` user with `NoNewPrivileges=yes`, `ProtectSystem=strict`, `PrivateTmp=yes`, and write access restricted strictly to the configured data directory (`/var/lib/bopfin`).

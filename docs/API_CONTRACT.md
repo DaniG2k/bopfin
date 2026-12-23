@@ -469,3 +469,52 @@ interface Playlist {
 
 ### `GET /api/v1/art/:kind/:id` (Auth)
 `kind`: `poster` | `backdrop` | `thumb` | `album` | `artist`. Returns `image/jpeg`, `image/png`, or `image/webp` with `ETag` + `Cache-Control`.
+
+## 7. Jellyfin Compatibility
+
+Next to `/api/v1`, the server speaks the part of Jellyfin's API that apps need to browse and play. It is on Jellyfin's own paths, optionally below `/emby`, in any case. It is a second way to the same data: accounts, sessions, progress, plays, favorites and playlists are those of `/api/v1`. The web interface does not use it, and `/api/v1` accepts none of the credentials below.
+
+**Version.** The target is Jellyfin 10.11, and `/System/Info` says `10.11.11`: clients refuse servers that seem too old, and Jellyfin for Android TV 0.20 wants at least 10.11.0. Requests and answers were checked against Jellyfin's OpenAPI description of 10.11.11, its Kotlin SDK 1.8.12, and the source code of these clients: Jellyfin for Android TV 0.20.3, Finamp 1.0.2 and Swiftfin 1.4. Automated tests repeat their requests. **None of it has been tried with the apps on real devices yet.**
+
+**Credentials.** `POST /Users/AuthenticateByName` with `{ "Username", "Pw" }` returns an `AccessToken`, within the same limits as `/api/v1/auth/login`. It is sent as `Authorization: MediaBrowser Token="…"` (or `Emby`), `X-Emby-Authorization`, `X-Emby-Token` or `X-MediaBrowser-Token`. `?api_key=`, `?ApiKey=` and `?token=` work for `GET` and `HEAD` only, and are never logged. Cookies are ignored. `POST /Sessions/Logout` ends the session.
+
+**Users.** A user id in the path or query must be the caller's own, otherwise `403`. Only `GET /Users/:id` lets administrators look at others. `GET /Users/Public` is always `[]`.
+
+**Ids** are 32 hexadecimal digits, accepted with or without hyphens. The server's own `Id` is made up once and kept in the database.
+
+| Paths | Notes |
+| :--- | :--- |
+| `/System/Info[/Public]`, `/System/Ping`, `/Branding/*`, `/QuickConnect/Enabled`, `/Localization/*`, `/DisplayPreferences/:id` | Preferences are accepted but not stored |
+| `/Users`, `/Users/Me`, `/Users/:id`, `/Sessions`, `/Sessions/Capabilities[/Full]` | |
+| `/UserViews`, `/Items`, `/Items/:id`, `/Items/Latest`, `/UserItems/Resume`, and the same below `/Users/:id` | `/Items` returns at most 10,000 items at once, like every other list |
+| `/Items/:id/Similar`, `/Ancestors`, `/Items/Counts`, `/Items/Filters[2]`, `/Search/Hints`, `/Genres`, `/MusicGenres` | |
+| `/Shows/NextUp`, `/Shows/:id/Seasons`, `/Shows/:id/Episodes` | |
+| `/Artists`, `/Artists/AlbumArtists`, `/Artists/:name`, `/Playlists/:id/Items` | |
+| `/Items/:id/PlaybackInfo` | See below |
+| `/Videos/:id/stream[.ext]`, `/Items/:id/Download`, `/Items/:id/File` | The original file, with byte ranges |
+| `/Audio/:id/stream[.ext]`, `/Audio/:id/universal` | The original file if it is what the client wants, otherwise a conversion |
+| `/Videos/:id/master.m3u8`, `main.m3u8`, `/Videos/:id/hls/:stream/:file`, and the same below `/Audio/:id` | The playlist covers the whole file. FFmpeg starts at whichever segment is asked for |
+| `DELETE /Videos/ActiveEncodings` | Ends the caller's streams of a `playSessionId` or else a `deviceId`, even while they are starting |
+| `/Videos/:id/:id/Subtitles/:index[/:ticks]/Stream.vtt` or `.srt` | Text subtitles only |
+| `/Items/:id/Images/:type[/:index]` | `Primary`, `Backdrop`, `Thumb`. Needs a session or the image's `tag`, otherwise `401`. Images are not resized |
+| `/Sessions/Playing[/Progress\|/Stopped]`, `/UserPlayedItems/:id`, `/UserFavoriteItems/:id`, and the latter two below `/Users/:id` | Favorites are films, episodes and tracks |
+
+**Deciding how to play.** `PlaybackInfo` offers the original file if `EnableDirectPlay`, `DirectPlayProfiles`, `CodecProfiles`, `MaxStreamingBitrate` and `MaxAudioChannels` allow it. Otherwise it links to the first of the client's `TranscodingProfiles` that can be served within these limits:
+
+| Type | `Protocol` | `Container` | Codecs |
+| :--- | :--- | :--- | :--- |
+| Video | `hls` | `ts` | H.264 with AAC or MP3 |
+| Video | `hls` | `mp4` | H.264 with AAC or Opus |
+| Audio | `hls` | `ts` | AAC, MP3 |
+| Audio | `hls` | `mp4` | AAC, Opus, FLAC |
+| Audio | `http` | `aac`, `mp3`, `ogg`, `webm`, `mp4`, `flac` | AAC, MP3, Opus or FLAC, as is usual for the container |
+
+A client that sends no `TranscodingProfiles` gets HLS with MPEG-TS for video and AAC for music. If nothing matches, or the bitrate is too low for any picture (about 220 kbps with sound), the answer is `"ErrorCode": "NoCompatibleStream"` without a source. Sound is converted to stereo at most. `BANDWIDTH` in the master playlist is meant as an upper limit for every segment, sound and container included, and is never more than `MaxStreamingBitrate`. Below about 2 Mbps the picture is always encoded in software, because hardware encoders do not keep to such limits. Above that, they may exceed them for a moment in extreme scenes.
+
+**Music.** `Container` of `/Audio/:id/universal` lists what the player can play, optionally with codecs as in `mp4|aac`. `TranscodingContainer`, `AudioCodec`, `AudioBitRate` and `TranscodingProtocol` say what to convert everything else to. Without `Container` but with any of these, the track is always converted; without any of them, the original is sent. A format that cannot be produced is a `415`. HLS falls back to AAC instead, for example when Finamp is set to Vorbis.
+
+**Playback reports.** `Stopped` counts a track as played after 30 seconds or half of it, or if the report has no `PositionTicks` at all. It ends the FFmpeg process behind the stream.
+
+**Albums** have `Played`, `UnplayedItemCount` and `PlayedPercentage` in their `UserData`, for the user who asks.
+
+Not supported: WebSockets and remote control, Quick Connect, managing the server, image subtitles in transcoded video, lyrics, instant mixes, and apps that load their interface from the server's `/web/`.

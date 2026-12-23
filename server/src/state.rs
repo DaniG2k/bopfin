@@ -20,6 +20,7 @@ use crate::{
     auth::LoginLimiter,
     db::Db,
     ffmpeg::{Ffmpeg, HwAccel},
+    jellyfin::Jellyfin,
     providers,
     scanner::ScanManager,
     settings::{HwAccelSetting, Settings},
@@ -159,6 +160,7 @@ pub struct Inner {
     pub shuffle: ShuffleStore,
     pub airplay: AirplayLinks,
     pub transcoder: Transcoder,
+    pub jellyfin: Jellyfin,
     pub login_limiter: LoginLimiter,
     /// Argon2 is memory-hard on purpose; this bounds how much of it runs at once.
     pub password_slots: Arc<Semaphore>,
@@ -183,6 +185,7 @@ impl AppState {
         let db = Db::open(&db)?;
         let mut settings = Settings::load(&*db.conn()?)?;
         settings.verify_supporter(&config.supporter_pubkey);
+        let jellyfin = Jellyfin::load(&*db.conn()?)?;
         let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
         Ok(Self(Arc::new(Inner {
             settings: RwLock::new(settings),
@@ -192,6 +195,7 @@ impl AppState {
             shuffle: ShuffleStore::default(),
             airplay: AirplayLinks::default(),
             transcoder: Transcoder::new(data.join("transcodes"), Duration::from_secs(config.transcode_idle_secs))?,
+            jellyfin,
             login_limiter: LoginLimiter::default(),
             password_slots: Arc::new(Semaphore::new(cores.clamp(1, 4))),
             audio_slots: Arc::new(Semaphore::new((cores * 2).max(8))),

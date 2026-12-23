@@ -5,8 +5,9 @@ use std::{io::ErrorKind, net::SocketAddr, pin::pin, sync::Arc, time::Duration};
 use anyhow::Context;
 use axum::{
     Router,
-    extract::{ConnectInfo, Request},
+    extract::{ConnectInfo, Request, State},
     middleware,
+    response::IntoResponse,
 };
 use hyper::body::Incoming;
 use hyper_util::{
@@ -24,6 +25,7 @@ use tower_http::{catch_panic::CatchPanicLayer, trace::TraceLayer};
 use crate::{
     airplay, api, auth,
     error::ApiError,
+    jellyfin,
     state::{AppState, Config},
     web,
 };
@@ -37,19 +39,33 @@ const MAX_CONNECTIONS: usize = 1024;
 pub const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub fn router(app: AppState) -> Router {
+    let jellyfin = jellyfin::router(&app);
+    // Whatever is not Bopfin's own API: Jellyfin's, whose paths have no fixed spelling and so
+    // cannot be routes here, or the web interface.
+    let fallback = async move |State(app): State<AppState>, mut request: Request| {
+        if jellyfin::claim(&mut request) {
+            jellyfin.oneshot(request).await.into_response()
+        } else {
+            web::serve(State(app), request.uri().clone(), request.headers().clone()).await.into_response()
+        }
+    };
     Router::new()
         .nest("/api/v1", api::router(&app))
-        .fallback(web::serve)
+        .fallback(fallback)
         .with_state(app)
         .layer(CatchPanicLayer::custom(|_| {
-            use axum::response::IntoResponse;
             ApiError::from(anyhow::anyhow!("a request handler panicked")).into_response()
         }))
         .layer(middleware::from_fn(auth::security_headers))
         .layer(TraceLayer::new_for_http().make_span_with(|request: &Request| {
-            let uri = airplay::redact(request.uri().path_and_query().map_or("", |uri| uri.as_str()));
+            let uri = redact(request.uri().path_and_query().map_or("", |uri| uri.as_str()));
             tracing::debug_span!("request", method = %request.method(), %uri, version = ?request.version())
         }))
+}
+
+/// A path with its query as it may appear in logs: without anything that gives access.
+fn redact(uri: &str) -> String {
+    jellyfin::auth::redact(&airplay::redact(uri)).into_owned()
 }
 
 pub async fn run(config: Config) -> anyhow::Result<()> {
@@ -165,5 +181,23 @@ async fn shutdown_signal() {
     tokio::select! {
         () = interrupt => {}
         () = terminate => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn credentials_do_not_end_up_in_logs() {
+        for (uri, want) in [
+            ("/Items?api_key=secret&Limit=1", "/Items?api_key=[redacted]&Limit=1"),
+            ("/Videos/1/stream?Static=true&ApiKey=secret", "/Videos/1/stream?Static=true&ApiKey=[redacted]"),
+            ("/api/v1/movies?TOKEN=secret", "/api/v1/movies?TOKEN=[redacted]"),
+            ("/api/v1/stream/airplay/secret/index.m3u8?token=secret", "/api/v1/stream/airplay/[redacted]/index.m3u8"),
+            ("/api/v1/movies?search=token", "/api/v1/movies?search=token"),
+        ] {
+            assert_eq!(redact(uri), want);
+        }
     }
 }

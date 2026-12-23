@@ -35,4 +35,5 @@ export const icons = {
   arrowUp: stroke('<path d="M12 19V5M6 11l6-6 6 6"/>', 2.1),
   tag: stroke('<path d="M7.5 7.5h.01M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592-5.592a2.41 2.41 0 0 0 0-3.408l-7.71-7.71A2 2 0 0 0 11.172 3H6a3 3 0 0 0-3 3Z"/>', 1.8),
   airplay: stroke('<path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><path d="m12 15 5 6H7Z"/>', 1.75),
+  tv: stroke('<rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8M12 18v3"/>', 1.75),
 };

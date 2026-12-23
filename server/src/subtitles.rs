@@ -1,4 +1,6 @@
-//! Subtitle conversion to WebVTT.
+//! Subtitle conversion to WebVTT, and from there to SubRip.
+
+use std::{fmt::Write, time::Duration};
 
 use sable_encoding::{
     media_stream::{MediaStream, StreamKind},
@@ -16,6 +18,23 @@ pub fn to_vtt(bytes: &[u8], ext: &str) -> Option<String> {
         }
     }
     Some(convert_to_webvtt(bytes, format))
+}
+
+/// Converts WebVTT to SubRip, for players that know nothing else.
+pub fn vtt_to_srt(vtt: &str) -> String {
+    // Both keep a cue below a line with its times, and SubRip has no escapes.
+    let cues = SrtParser.parse(vtt).cues;
+    let mut out = String::with_capacity(vtt.len());
+    for (cue, number) in cues.iter().zip(1..) {
+        let text = cue.text.replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ").replace("&amp;", "&");
+        let _ = write!(out, "{number}\n{} --> {}\n{text}\n\n", srt_time(cue.start), srt_time(cue.end));
+    }
+    out
+}
+
+fn srt_time(at: Duration) -> String {
+    let secs = at.as_secs();
+    format!("{:02}:{:02}:{:02},{:03}", secs / 3600, secs / 60 % 60, secs % 60, at.subsec_millis())
 }
 
 /// Bitmap formats cannot be turned into text. Anything else is worth a try.
@@ -75,6 +94,17 @@ mod tests {
         assert_eq!(to_vtt(vtt.as_bytes(), "vtt").unwrap(), vtt);
         assert!(to_vtt(b"00:01.000 --> 00:02.000\nHi", "vtt").unwrap().starts_with("WEBVTT\n\n00:00:01.000"));
         assert_eq!(to_vtt(b"", "sub"), None);
+    }
+
+    #[test]
+    fn converts_back_to_srt() {
+        let vtt = "WEBVTT\n\nNOTE nothing\n\n00:01.500 --> 00:02.000 align:start\n<i>R&amp;B</i>\n\n\
+            01:00:03.000 --> 01:00:04.000\n1 &lt; 2\nand &amp;lt;\n\n";
+        assert_eq!(
+            vtt_to_srt(vtt),
+            "1\n00:00:01,500 --> 00:00:02,000\n<i>R&B</i>\n\n2\n01:00:03,000 --> 01:00:04,000\n1 < 2\nand &lt;\n\n"
+        );
+        assert_eq!(vtt_to_srt("WEBVTT\n\n"), "");
     }
 
     #[test]

@@ -254,7 +254,7 @@ dependencies = [
 
 [[package]]
 name = "bopfin-server"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -264,6 +264,7 @@ dependencies = [
  "clap",
  "ed25519-dalek",
  "encoding_rs",
+ "form_urlencoded",
  "futures-util",
  "hex",
  "httpdate",

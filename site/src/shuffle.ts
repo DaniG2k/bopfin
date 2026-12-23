@@ -7,6 +7,8 @@
  * a random phase and a little jitter, so artists spread over the whole deck.
  */
 
+import { ALBUMS, type Album, type Format } from './catalog';
+
 export type ShuffleMode = 'smart' | 'uniform' | 'page';
 
 export const LIBRARY_SIZE = 25_000;
@@ -19,11 +21,10 @@ export interface Track {
   title: string;
   artist: string;
   album: string;
-  codec: string;
-  quality: string;
-  lossless: boolean;
+  /** Sleeve artwork id. */
+  cover: string;
+  format: Format;
   seconds: number;
-  hue: number;
 }
 
 export interface ShuffleResult {
@@ -41,179 +42,6 @@ export interface ShuffleResult {
   /** Different artists heard within the next PLAY_WINDOW plays. */
   artistsHeard: number;
 }
-
-const ARTISTS = [
-  'Aldous Varga',
-  'Amber Corridor',
-  'Anja Holm Trio',
-  'Arclight Choir',
-  'Bellwether Sound',
-  'Black Tide Radio',
-  'Cassius Wren',
-  'Celeste Okafor',
-  'Cold Harbor Ensemble',
-  'Copper Saints',
-  'Dahlia Voss',
-  'Daybreak Institute',
-  'Delta Nine Orchestra',
-  'Eero Lindqvist',
-  'Elm Street Tapes',
-  'Emi Tanabe',
-  'Fable & the Static',
-  'Fenwick Morrow',
-  'Ghost Meridian',
-  'Glasshouse Quartet',
-  'Halcyon Drift',
-  'Hana Sorrel',
-  'Idris Vale',
-  'Ivory Antenna',
-  'Juno Achebe',
-  'Kestrel Row',
-  'Kiyoko Ames',
-  'Lantern Theory',
-  'Low Meridian',
-  'Lucian Thorne',
-  'Magnolia Switch',
-  'Marlowe Kane',
-  'Mira Castellan',
-  'Night Bus Orchestra',
-  'Nocturne Division',
-  'North Sea Radio',
-  'Odessa Park',
-  'Opal Machine',
-  'Orsolya Reyes',
-  'Pale Signal',
-  'Paloma Winter',
-  'Quiet Engines',
-  'Rafferty Blue',
-  'Red Room Sessions',
-  'Rosalind Ashe',
-  'Saltwater Parade',
-  'Seren Halloway',
-  'Silver Arcade',
-  'Soren Black',
-  'Static Bloom',
-  'Tamsin Quell',
-  'Tessellate',
-  'The Velvet Hours',
-  'Umber Fields',
-  'Ursa Minor Club',
-  'Vanta Chorale',
-  'Vesper Kline',
-  'Wilder Maren',
-  'Winter Cartel',
-  'Xavier Lune',
-  'Yara Solène',
-  'Yellow Room Tapes',
-  'Zenith Arcade',
-  'Zofia Marek',
-];
-
-const TITLE_A = [
-  'Velvet',
-  'Midnight',
-  'Obsidian',
-  'Silent',
-  'Glass',
-  'Crimson',
-  'Analog',
-  'Distant',
-  'Northern',
-  'Solar',
-  'Magnetic',
-  'Amber',
-  'Fading',
-  'Parallel',
-  'Kinetic',
-  'Luminous',
-  'Hollow',
-  'Paper',
-  'Electric',
-  'Slow',
-  'Golden',
-  'Winter',
-  'Neon',
-  'Quiet',
-  'Salt',
-  'Copper',
-  'Second',
-  'Blue',
-  'Last',
-  'Borrowed',
-  'Static',
-  'Open',
-];
-
-const TITLE_B = [
-  'Horizon',
-  'Signal',
-  'Aperture',
-  'Echoes',
-  'Meridian',
-  'Pulse',
-  'Cadence',
-  'Frequency',
-  'Monolith',
-  'Solstice',
-  'Reverie',
-  'Overture',
-  'Vector',
-  'Archive',
-  'Nocturne',
-  'Spectrum',
-  'Orbit',
-  'Mirage',
-  'Transit',
-  'Harbor',
-  'Engine',
-  'Lantern',
-  'Weather',
-  'Motel',
-  'Parade',
-  'Almanac',
-  'Tides',
-  'Avenue',
-  'Machine',
-  'Garden',
-  'Letters',
-  'Room',
-];
-
-const ALBUM_A = [
-  'Night',
-  'Tape',
-  'Field',
-  'Cathedral',
-  'Motorway',
-  'Radio',
-  'Harbour',
-  'Summer',
-  'Basement',
-  'Satellite',
-  'Mirror',
-  'Ember',
-];
-const ALBUM_B = [
-  'Sessions',
-  'Studies',
-  'Recordings',
-  'Variations',
-  'Hours',
-  'Diaries',
-  'Works',
-  'Transmissions',
-  'Rooms',
-  'Sketches',
-];
-
-const FORMATS: { below: number; codec: string; quality: string; lossless: boolean }[] = [
-  { below: 46, codec: 'FLAC', quality: '16/44.1', lossless: true },
-  { below: 63, codec: 'FLAC', quality: '24/96', lossless: true },
-  { below: 69, codec: 'FLAC', quality: '24/192', lossless: true },
-  { below: 77, codec: 'ALAC', quality: '16/44.1', lossless: true },
-  { below: 91, codec: 'OPUS', quality: '160k', lossless: false },
-  { below: 100, codec: 'AAC', quality: '256k', lossless: false },
-];
 
 type Rand = () => number;
 
@@ -235,7 +63,7 @@ function hash(value: number): number {
 }
 
 /**
- * The library is stored the way a real one sits on disk: sorted by artist, then album.
+ * The library is stored the way a real one sits on disk: one artist's folder after another.
  * That is exactly why shuffling only the first page keeps you with a single artist.
  */
 const artistOf = new Uint8Array(LIBRARY_SIZE);
@@ -243,12 +71,12 @@ const artistStart: number[] = [];
 const artistCount: number[] = [];
 
 (function buildLibrary(): void {
-  const rand = mulberry32(0xb0bf1);
-  const weights = ARTISTS.map(() => 0.35 + rand() ** 2 * 2.2);
+  // Bigger catalogs take up more of the shelf, but far from proportionally.
+  const weights = ALBUMS.map((album) => album.tracks.length ** 0.2);
   const total = weights.reduce((a, b) => a + b, 0);
   let cursor = 0;
-  ARTISTS.forEach((_, artist) => {
-    const isLast = artist === ARTISTS.length - 1;
+  ALBUMS.forEach((_, artist) => {
+    const isLast = artist === ALBUMS.length - 1;
     const size = isLast ? LIBRARY_SIZE - cursor : Math.round((weights[artist] / total) * LIBRARY_SIZE);
     artistStart.push(cursor);
     artistCount.push(size);
@@ -257,25 +85,24 @@ const artistCount: number[] = [];
   });
 })();
 
-export const ARTIST_COUNT = ARTISTS.length;
+export const ARTIST_COUNT = ALBUMS.length;
+
+/** Library position of an album's first track. */
+export const albumStart = (album: Album): number => artistStart[ALBUMS.indexOf(album)];
 
 export function trackAt(index: number): Track {
   const artist = artistOf[index];
-  const h = hash(index);
-  const albumNo = Math.floor((index - artistStart[artist]) / 11);
-  const albumHash = hash(artist * 131 + albumNo);
-  const roll = (h >>> 16) % 100;
-  const format = FORMATS.find((f) => roll < f.below) ?? FORMATS[0];
+  const { id, title, artist: name, format, length, tracks } = ALBUMS[artist];
+  const track = (index - artistStart[artist]) % tracks.length;
+  const [shortest, longest] = length;
   return {
     index,
-    title: `${TITLE_A[h % TITLE_A.length]} ${TITLE_B[(h >>> 8) % TITLE_B.length]}`,
-    artist: ARTISTS[artist],
-    album: `${ALBUM_A[albumHash % ALBUM_A.length]} ${ALBUM_B[(albumHash >>> 8) % ALBUM_B.length]}`,
-    codec: format.codec,
-    quality: format.quality,
-    lossless: format.lossless,
-    seconds: 150 + ((h >>> 4) % 260),
-    hue: (artist * 47 + 8) % 360,
+    title: tracks[track],
+    artist: name,
+    album: title,
+    cover: id,
+    format,
+    seconds: shortest + (hash(artist * 1009 + track) % (longest - shortest + 1)),
   };
 }
 

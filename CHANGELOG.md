@@ -7,6 +7,15 @@ All notable changes to **Bopfin Media Server** are recorded here. The format fol
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
+### Added
+- Jellyfin API compatibility, for native Jellyfin apps such as Swiftfin, Jellyfin for Android TV and Finamp: signing in, browsing, search, direct play, HLS transcoding of video and music, subtitles, artwork, progress and favorites. It follows Jellyfin 10.11, works on the server's normal address and shares accounts, history and playlists with the web interface. Tested against the protocol and the source code of Jellyfin for Android TV 0.20.3, Finamp 1.0.2 and Swiftfin 1.4, not yet with the apps on real devices. See the [API contract](docs/API_CONTRACT.md#7-jellyfin-compatibility) and [Jellyfin Apps guide](https://docs.bopfin.com/clients).
+- Rebuilt the interactive Movies & TV and Music live previews on `bopfin.com` to match Bopfin's real web interface with bespoke public-domain film artwork, modernist album sleeves, and the persistent audio player bar.
+
+### Security
+- Jellyfin credentials (`X-Emby-Token`, `?api_key=` and others) are only accepted by the compatibility API, in URLs only for `GET` and `HEAD`. They are removed from request logs.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added
@@ -45,6 +54,7 @@ All notable changes to **Bopfin Media Server** are recorded here. The format fol
   - Multi-stage [`Dockerfile`](Dockerfile) and [`docker-compose.yml`](docker-compose.yml) with `/dev/dri` hardware transcoding passthrough.
   - GitHub Actions workflows for CI (`.github/workflows/ci.yml`), multi-architecture Releases with `SHA256SUMS` (`.github/workflows/release.yml`), and Cloudflare Pages deployments (`.github/workflows/site.yml`).
 
-[Unreleased]: https://github.com/DaniG2k/bopfin/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/DaniG2k/bopfin/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/DaniG2k/bopfin/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/DaniG2k/bopfin/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/DaniG2k/bopfin/releases/tag/v0.1.0

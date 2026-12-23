@@ -322,17 +322,13 @@ async fn with_films(args: &[&str]) -> (Server, String, String) {
     (s, ready, old)
 }
 
-async fn set(s: &Server, patch: Value) {
-    assert_eq!(s.call(Method::PATCH, "/settings", Some(patch)).await.0, 200);
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn hls_remuxes_and_transcodes() {
     if !has_ffmpeg() {
         return;
     }
     let (s, ready, old) = with_films(&[]).await;
-    set(&s, json!({ "transcode_hw_accel": "none" })).await;
+    s.settings(json!({ "transcode_hw_accel": "none" })).await;
     for (id, quality, start, mode) in [
         (&ready, "original", 0, "remux"),
         (&ready, "original", 2, "transcode"),
@@ -396,7 +392,7 @@ async fn hardware_encoders_are_used_or_replaced_by_software() {
     let (s, _, old) = with_films(&[]).await;
     // "vaapi" is broken on most test machines, "auto" picks whatever works on this one.
     for setting in ["vaapi", "auto"] {
-        set(&s, json!({ "transcode_hw_accel": setting })).await;
+        s.settings(json!({ "transcode_hw_accel": setting })).await;
         let started = s.post(&format!("/stream/hls/{old}/start"), json!({ "quality": "480p" })).await;
         let status = s.get("/system/status").await;
         if setting == "vaapi" {
@@ -426,7 +422,7 @@ async fn hls_sessions_are_limited_private_and_reaped() {
     ffmpeg(&["-stream_loop", "400", "-i", input, "-c", "copy"], &looped);
     std::fs::rename(&looped, &source).unwrap();
     s.rescan().await;
-    set(&s, json!({ "transcode_hw_accel": "none", "max_transcode_jobs": 1 })).await;
+    s.settings(json!({ "transcode_hw_accel": "none", "max_transcode_jobs": 1 })).await;
 
     let url = format!("/stream/hls/{old}/start");
     let started = s.post(&url, json!({})).await;
@@ -486,7 +482,7 @@ async fn seeking_starts_at_the_requested_time() {
     let h264 = ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "1000", "-c:a", "aac"];
     ffmpeg(&[&VIDEO[..], &h264].concat(), &s.media().join("movies/Film (2001).mp4"));
     s.library("movies", "movies").await;
-    set(&s, json!({ "transcode_hw_accel": "none" })).await;
+    s.settings(json!({ "transcode_hw_accel": "none" })).await;
     for (start, mode) in [(0.0, "remux"), (7.3, "transcode")] {
         let started = s.post("/stream/hls/1/start", json!({ "start_sec": start })).await;
         assert_eq!(started["mode"], mode);
@@ -508,7 +504,7 @@ async fn files_that_could_not_be_probed_are_not_played_silently() {
     ffmpeg(&[&VIDEO[..], &h264, &["-c:a", "ac3"]].concat(), &s.media().join("movies/A (2001).mkv"));
     ffmpeg(&[&VIDEO[..4], &h264].concat(), &s.media().join("movies/Silent (2001).mkv"));
     s.library("movies", "movies").await;
-    set(&s, json!({ "transcode_hw_accel": "none" })).await;
+    s.settings(json!({ "transcode_hw_accel": "none" })).await;
     for (i, audio) in [(0, "aac"), (1, "")] {
         let film = s.get("/movies?sort=title").await["items"][i].clone();
         assert_eq!(film["audio_codec"], Value::Null);
@@ -533,7 +529,7 @@ async fn an_encoder_that_dies_is_reported() {
         let s = Server::with_args(&["--ffmpeg", ffmpeg, "--ffprobe", "/nope/ffprobe"]).await.ready().await;
         s.write("movies/Film (2001).mp4", "x");
         s.library("movies", "movies").await;
-        set(&s, json!({ "transcode_hw_accel": "none" })).await;
+        s.settings(json!({ "transcode_hw_accel": "none" })).await;
         s
     };
 
@@ -580,7 +576,7 @@ async fn finished_sessions_do_not_pile_up() {
     s.write("movies/Film (2001).mp4", "x");
     s.library("movies", "movies").await;
     // Four sessions of all users together.
-    set(&s, json!({ "transcode_hw_accel": "none", "max_transcode_jobs": 2 })).await;
+    s.settings(json!({ "transcode_hw_accel": "none", "max_transcode_jobs": 2 })).await;
     let transcodes = s.dir.path().join("data/transcodes");
     let folders = async |want: usize| {
         for _ in 0..100 {
@@ -643,7 +639,7 @@ async fn playlists_disguised_as_media_are_not_followed() {
     s.write("movies/Playlist (2001).ts", hls);
     s.write("movies/01 - Concat.mp3", concat);
     s.library("movies", "movies").await;
-    set(&s, json!({ "transcode_hw_accel": "none" })).await;
+    s.settings(json!({ "transcode_hw_accel": "none" })).await;
 
     // FFmpeg would follow it if it was allowed to.
     let plain = std::process::Command::new("ffprobe").args(["-v", "error"]).arg(&disguised).output().unwrap();

@@ -87,6 +87,14 @@ impl Filter {
         format!("WHERE {}", self.clauses.join(" AND "))
     }
 
+    /// The clauses so far, for one part of a compound query. The next part starts without any,
+    /// but shares the arguments.
+    pub fn take_where(&mut self) -> String {
+        let sql = self.where_sql();
+        self.clauses.truncate(1);
+        sql
+    }
+
     pub fn params(&self) -> impl Params + '_ {
         rusqlite::params_from_iter(self.args.iter())
     }
@@ -275,6 +283,12 @@ pub const CONTINUE_WATCHING: &str = "
         FROM recent WHERE rank = 1
     )
     SELECT id FROM candidates WHERE id IS NOT NULL ORDER BY updated_at DESC, id DESC LIMIT ?2";
+
+/// Movies that share most genres with the movie `?1`.
+pub const SIMILAR_MOVIES: &str = "SELECT o.id FROM media_items o, json_each(o.genres) g
+     WHERE o.kind = 'movie' AND o.id != ?1 AND g.value IN (
+         SELECT value FROM media_items m, json_each(m.genres) WHERE m.id = ?1 AND m.kind = 'movie')
+     GROUP BY o.id ORDER BY count(*) DESC, o.rating DESC, o.id LIMIT ?2";
 
 // --- Shows --------------------------------------------------------------------------
 

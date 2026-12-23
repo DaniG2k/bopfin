@@ -28,7 +28,7 @@ export function navigation(page: Page, theme: string): string {
     <div class="brand-group">${brand('nav')}<a class="version-pill nav-version" href="${CHANGELOG_URL}" target="_blank" rel="noopener noreferrer" title="Bopfin v${VERSION} release notes">v${VERSION}</a></div>
     <nav aria-label="Main"><span class="glide-pill nav-pill" aria-hidden="true"></span>${Object.entries(pages)
       .map(([url, label]) => `<a href="${url}" ${url === page ? 'aria-current="page"' : ''}>${url === '/compare' ? `<span>${label}</span><span class="nav-short">Compare</span>` : label}</a>`)
-      .join('')}<a href="${DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a></nav>
+      .join('')}<a href="${DOCS_URL}">Docs</a></nav>
     <div class="tools">
       <div class="switch theme" role="group" aria-label="Theme" data-active="${theme}"><span class="theme-thumb" aria-hidden="true"></span>${themes
         .map((key) => {
@@ -68,7 +68,7 @@ export function home(): string {
   </div>
   <section class="home-details content" aria-label="Server features">
     <div><h3>Posters without an API key</h3><p>TVMaze fills in show and episode details. IMDb, Wikipedia and AniList help identify movies. Local artwork and <code>.nfo</code> files come first.</p><a href="${DOCS_URL}/settings#metadata">Metadata settings ${icons.arrowRight}</a></div>
-    <div><h3>Cast to Apple TV with AirPlay</h3><p>Watch in Safari on iPhone, iPad or Mac and hand off Direct Play or native HLS streams to Apple TV with temporary scoped receiver links.</p><a href="${DOCS_URL}/airplay">AirPlay guide ${icons.arrowRight}</a></div>
+    <div><h3>TV apps &amp; AirPlay</h3><p>Connect Swiftfin, Infuse, Jellyfin Android TV or Finamp via the built-in Jellyfin 10.11 API shim, or cast directly from Safari with AirPlay.</p><a href="${DOCS_URL}/clients">Jellyfin apps ${icons.arrowRight}</a></div>
     <div><h3>A background for your server</h3><p>As an admin, choose one of five pastel scenes or upload a JPEG, PNG or WebP up to 8 MiB. Your background appears on the sign-in screen too.</p><a href="${DOCS_URL}/settings#backgrounds">Background settings ${icons.arrowRight}</a></div>
   </section>
   <div id="quickstart">${quickstart()}</div>`;

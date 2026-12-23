@@ -29,6 +29,13 @@ export function options(label: string, action: string, choices: string[], active
   </div>`;
 }
 
+export type PillTone = 'neutral' | 'lossless' | 'hires' | 'lossy';
+
+/** The app's small mono tag for resolutions, codecs and audio formats. */
+export function pill(label: string, tone: PillTone = 'neutral'): string {
+  return `<span class="pill ${tone}">${label}</span>`;
+}
+
 export function meter(value: number, label: string): string {
   return `<progress max="100" value="${value}" aria-label="${esc(label)}"></progress>`;
 }

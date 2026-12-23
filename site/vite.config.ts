@@ -18,4 +18,6 @@ export default defineConfig({
   define: {
     __BOPFIN_VERSION__: JSON.stringify(workspaceVersion()),
   },
+  // The Content-Security-Policy in public/_headers has no data: source, so never inline an image.
+  build: { assetsInlineLimit: 0 },
 });

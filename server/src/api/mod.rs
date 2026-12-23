@@ -1,11 +1,11 @@
 //! HTTP handlers for `/api/v1`, one module per section of the API contract.
 
-mod cinema;
+pub(crate) mod cinema;
 mod extract;
 mod libraries;
-mod music;
+pub(crate) mod music;
 mod playlists;
-mod stream;
+pub(crate) mod stream;
 mod system;
 
 use axum::{

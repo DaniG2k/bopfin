@@ -1,79 +1,96 @@
 export const GITHUB_URL = 'https://github.com/DaniG2k/bopfin';
 export const INSTALL_COMMAND = 'curl -fsSL https://bopfin.com/install.sh | sh';
 
+/** One title in the cinema preview. All are real, and `id` names its poster and still in ./art. */
 export interface FilmItem {
   id: string;
   title: string;
   year: number;
-  genre: string;
+  /** The line above the title: genres for a film, episode code and name for a show. */
+  eyebrow: string;
   minutes: number;
   progress: number;
-  mode: string;
-  rating: string;
-  tagline: string;
-  kind: 'Movie' | 'Series';
+  rating?: number;
+  pills: string[];
+  overview: string;
 }
 
 export const FILMS: FilmItem[] = [
   {
-    id: 'orbital',
-    title: 'Orbital Drift',
-    year: 2025,
-    genre: 'Sci-Fi',
-    minutes: 134,
-    progress: 42,
-    mode: 'Direct Play',
-    rating: '8.7',
-    tagline: 'A deep-space cartographer charts a silent signal past Jupiter’s outer ring.',
-    kind: 'Movie',
+    id: 'metropolis',
+    title: 'Metropolis',
+    year: 1927,
+    eyebrow: 'Sci-Fi · Drama',
+    minutes: 153,
+    progress: 38,
+    rating: 8.3,
+    pills: ['1080p', 'HEVC'],
+    overview: 'The son of the city’s master goes underground and meets the people who keep the lights on.',
   },
   {
-    id: 'velvet',
-    title: 'Midnight Express',
-    year: 2024,
-    genre: 'Neo-Noir',
-    minutes: 118,
-    progress: 68,
-    mode: 'VA-API',
-    rating: '8.4',
-    tagline: 'One last sleeper train across rain-soaked Europe holds a missing reel of film.',
-    kind: 'Movie',
+    id: 'charade',
+    title: 'Charade',
+    year: 1963,
+    eyebrow: 'Mystery · Comedy · Romance',
+    minutes: 113,
+    progress: 0,
+    rating: 7.8,
+    pills: ['1080p', 'H.264'],
+    overview: 'Her husband is dead, the flat has been emptied, and three men at the funeral want their money.',
   },
   {
-    id: 'kyoto',
-    title: 'Lantern District',
-    year: 2026,
-    genre: 'Drama · S1 E4',
-    minutes: 52,
-    progress: 81,
-    mode: 'Direct Play',
-    rating: '9.1',
-    tagline: 'Three generations of vinyl pressers keep a hidden Kyoto listening bar alive.',
-    kind: 'Series',
+    id: 'nosferatu',
+    title: 'Nosferatu',
+    year: 1922,
+    eyebrow: 'Horror',
+    minutes: 94,
+    progress: 71,
+    rating: 7.8,
+    pills: ['1080p', 'H.264'],
+    overview: 'A clerk travels to the Carpathians to close a house sale. The buyer moves in across the street.',
   },
   {
-    id: 'solstice',
-    title: 'Solaris Point',
-    year: 2025,
-    genre: 'Adventure',
-    minutes: 112,
-    progress: 24,
-    mode: 'Direct Play',
-    rating: '8.2',
-    tagline: 'At the edge of the Arctic circle, a lighthouse crew waits for the sun to return.',
-    kind: 'Movie',
+    id: 'his-girl-friday',
+    title: 'His Girl Friday',
+    year: 1940,
+    eyebrow: 'Comedy · Romance',
+    minutes: 92,
+    progress: 0,
+    rating: 7.8,
+    pills: ['1080p', 'HEVC'],
+    overview: 'An editor has one day to stop his ex-wife, and best reporter, from catching the train to Albany.',
   },
   {
-    id: 'afterglow',
-    title: 'Aurora Station',
-    year: 2025,
-    genre: 'Mystery · S2 E3',
-    minutes: 47,
-    progress: 55,
-    mode: 'VA-API',
-    rating: '8.9',
-    tagline: 'Strange radio echoes sweep an alpine observatory on the longest night of winter.',
-    kind: 'Series',
+    id: 'the-general',
+    title: 'The General',
+    year: 1926,
+    eyebrow: 'Comedy · Action',
+    minutes: 78,
+    progress: 0,
+    rating: 8.1,
+    pills: ['1080p', '5.1', 'H.264'],
+    overview: 'Union spies steal his locomotive, so he borrows another one and goes after it alone.',
+  },
+  {
+    id: 'sherlock-holmes',
+    title: 'Sherlock Holmes',
+    year: 1954,
+    eyebrow: 'S1:E1 · The Case of the Cunningham Heritage',
+    minutes: 27,
+    progress: 54,
+    pills: ['480p', 'H.264'],
+    overview: 'Back from the war and short of money, Dr. Watson agrees to share rooms with a stranger in Baker Street.',
+  },
+  {
+    id: 'carnival-of-souls',
+    title: 'Carnival of Souls',
+    year: 1962,
+    eyebrow: 'Horror · Mystery',
+    minutes: 78,
+    progress: 0,
+    rating: 7.0,
+    pills: ['1080p', 'H.264'],
+    overview: 'A church organist survives a car crash, takes a job in Utah and can’t stop looking at the empty pavilion.',
   },
 ];
 
@@ -86,12 +103,8 @@ export const PREVIEW_THEMES = [
   { id: 'electric-indigo', name: 'Electric Indigo' },
 ] as const;
 
-export const FEATURED_ALBUMS = [
-  { title: 'Glass Harbor', artist: 'Maren Lind', codec: 'FLAC 24/96', art: 0, trackId: 12 },
-  { title: 'Paper Sun', artist: 'Kaito Mori', codec: 'FLAC 16/44', art: 1, trackId: 47 },
-  { title: 'Night Transit', artist: 'Sora Quartet', codec: 'ALAC 24/48', art: 2, trackId: 83 },
-  { title: 'Velvet Echoes', artist: 'Nora Vale', codec: 'FLAC 24/96', art: 3, trackId: 129 },
-];
+/** Catalog ids for the Recently Added shelf. Only these need the large sleeve in ./art/sleeves. */
+export const FEATURED_ALBUMS = ['debussy', 'armstrong', 'satie', 'stravinsky', 'schubert', 'waller', 'scarlatti'];
 
 // Illustrative 4K HDR → 1080p profiles, not readings from the visitor's hardware.
 export const HARDWARE = [

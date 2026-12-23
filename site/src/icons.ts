@@ -34,6 +34,11 @@ export const icons = {
   terminal: stroke('<path d="m4 5 7 7-7 7m9-1h7" />', 2.3),
   download: stroke('<path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>', 2),
   next: stroke('<path d="M18 5v14M5 5l10 7-10 7Z" fill="currentColor"/>'),
+  previous: stroke('<path d="M6 5v14M19 5 9 12l10 7Z" fill="currentColor"/>'),
+  repeat: stroke('<path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>'),
+  search: stroke('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>', 2),
+  star: `<svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.4-5.8-3-5.8 3 1.1-6.4L2.6 9.4l6.5-.9Z"/></svg>`,
+  favorite: stroke('<path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.100-7.100l.7.7.7-.7a5 5 0 0 1 7.100 7.100Z"/>'),
   pause: stroke('<path d="M8 5v14M16 5v14"/>', 4),
   music: stroke(
     '<path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="17" rx="3" ry="2.5"/><ellipse cx="18" cy="15" rx="3" ry="2.5"/>',

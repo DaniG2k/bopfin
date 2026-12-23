@@ -1,0 +1,42 @@
+Artwork in the Bopfin preview
+=============================
+
+The posters, stills and album sleeves on this site were made for the preview.
+They are not the artwork of any commercial release. The films and recordings
+named in the preview are not included or streamed.
+
+Photographs and prints used as source material, all from Wikimedia Commons:
+
+Posters and stills
+  Metropolis          Rockefeller Center, December 1933. Samuel H. Gottscho. Public domain.
+  Nosferatu           Frame from Nosferatu (1922). Public domain.
+  His Girl Friday     Office with women and typewriters. National Photo Company, 1910-20.
+                      Library of Congress, LCCN 2016824361. Public domain.
+  The General         Baldwin 4-4-0 locomotive of 1856, photographed 1925. No known restrictions.
+  Sherlock Holmes     Sidney Paget, The Death of Sherlock Holmes, 1893. Public domain.
+  Carnival of Souls   Saltair Pavilion, Great Salt Lake, Utah. William Henry Jackson,
+                      Detroit Publishing Co., c. 1900. Public domain.
+  Charade             Original artwork.
+
+Album sleeves
+  Debussy             Anna Atkins, Ferns, cyanotype, 1840s.
+                      National Gallery of Art, 136477. CC0.
+  Stravinsky          Karl Blossfeldt, Thorned bulbous plant.
+                      J. Paul Getty Museum, 84.XM.142.5. Public domain.
+  Rachmaninoff, Janacek, Vivaldi, Carter Family
+                      Karl Blossfeldt, Urformen der Kunst, 1928.
+                      Rijksmuseum, RP-F-2008-51-2170-22, -46, -77 and -99. CC0.
+  Schubert, Vivaldi   Wilson Bentley, snow crystals.
+                      Metropolitan Museum of Art, DP351920 and DP351884. Public domain.
+  Saint-Saens         Eadweard Muybridge, Animal Locomotion, plate 563, 1887.
+                      Boston Public Library. Public domain.
+  Ravel               Etienne-Jules Marey, Chronophotograph of a Flying Heron.
+                      Cleveland Museum of Art, 2009.349. CC0.
+  Grieg, Liszt        Ansel Adams, National Archives, 79-AA-T02 and 79-AA-T23. Public domain.
+  Sibelius            Ansel Adams, The Tetons and the Snake River, 1942.
+                      National Archives. Public domain.
+  All others          Original artwork.
+
+Lettering is set in fonts licensed under the SIL Open Font License 1.1: Abril Fatface,
+Alfa Slab One, Archivo, Archivo Black, Bodoni Moda, Cormorant, Courier Prime, Inter Tight,
+Jost, League Gothic, Libre Caslon, Old Standard, Shippori Mincho and UnifrakturCook.
