@@ -7,8 +7,13 @@ All notable changes to **Bopfin Media Server** are recorded here. The format fol
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-27
+
 ### Added
 - Configurable Music pagination across Tracks, Albums, and Artists: defaults to 200 items per page with options for 500 or All (with a large-library performance notice), plus First / Previous / Next / Last page controls.
+
+### Changed
+- Toned down shuffle-centric copy on the Music and Home page headers so browsing albums, artists, and playlists sits front and center alongside shuffle.
 
 ## [0.3.0] - 2026-12-23
 
@@ -57,7 +62,8 @@ All notable changes to **Bopfin Media Server** are recorded here. The format fol
   - Multi-stage [`Dockerfile`](Dockerfile) and [`docker-compose.yml`](docker-compose.yml) with `/dev/dri` hardware transcoding passthrough.
   - GitHub Actions workflows for CI (`.github/workflows/ci.yml`), multi-architecture Releases with `SHA256SUMS` (`.github/workflows/release.yml`), and Cloudflare Pages deployments (`.github/workflows/site.yml`).
 
-[Unreleased]: https://github.com/DaniG2k/bopfin/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/DaniG2k/bopfin/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/DaniG2k/bopfin/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/DaniG2k/bopfin/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/DaniG2k/bopfin/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/DaniG2k/bopfin/releases/tag/v0.1.0
