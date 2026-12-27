@@ -7,6 +7,9 @@ All notable changes to **Bopfin Media Server** are recorded here. The format fol
 
 ## [Unreleased]
 
+### Added
+- Configurable Music pagination across Tracks, Albums, and Artists: defaults to 200 items per page with options for 500 or All (with a large-library performance notice), plus First / Previous / Next / Last page controls.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added

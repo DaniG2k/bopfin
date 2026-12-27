@@ -1,16 +1,15 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { Disc3, Play } from "lucide-react";
 import { api, errorMessage } from "../../api/client";
 import type { Album, AlbumSort, Track } from "../../api/types";
 import { formatRuntime, plural } from "../../lib/format";
-import { useAsync, useDebounced, useInfiniteSentinel } from "../../lib/hooks";
-import { usePagedList } from "../../lib/paging";
+import { useAsync, useDebounced } from "../../lib/hooks";
 import { Link, routes } from "../../lib/router";
 import { useAudioEngine } from "../../context/AudioPlayerContext";
-import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { MediaArt } from "../../components/MediaArt";
-import { EmptyState, ErrorState, Pill, SearchField, SelectField, Spinner } from "../../components/ui";
+import { ErrorState, Pill, SelectField, Spinner } from "../../components/ui";
+import { MusicGridTab } from "./MusicGridTab";
 import { ALBUM_GRID, BackLink, DetailHeader, PlayActions, TrackTable } from "./shared";
 
 const SORTS: { id: AlbumSort; label: string }[] = [
@@ -20,7 +19,8 @@ const SORTS: { id: AlbumSort; label: string }[] = [
   { id: "added", label: "Recently added" },
 ];
 
-export function AlbumCard({ album }: { album: Album }) {
+/** Memoised: "Show all" keeps thousands of cards mounted while the toolbar around them re-renders. */
+export const AlbumCard = memo(function AlbumCard({ album }: { album: Album }) {
   const engine = useAudioEngine();
   const notify = useToast();
   const [busy, setBusy] = useState(false);
@@ -65,7 +65,7 @@ export function AlbumCard({ album }: { album: Album }) {
       </Link>
     </article>
   );
-}
+});
 
 export function AlbumGridSkeleton({ count = 14 }: { count?: number }) {
   return (
@@ -82,40 +82,24 @@ export function AlbumGridSkeleton({ count = 14 }: { count?: number }) {
 }
 
 export function AlbumsTab({ genre }: { genre: string }) {
-  const { libraryRevision } = useAuth();
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<AlbumSort>("artist");
   const q = useDebounced(search.trim(), 250);
-  const list = usePagedList(
-    (offset, limit, signal) => api.albums({ q, genre, sort, limit, offset }, signal),
-    [q, genre, sort, libraryRevision],
-  );
-  const sentinel = useInfiniteSentinel(list.loadMore, list.hasMore && !list.loadingMore);
 
   return (
-    <section aria-label="Albums">
-      <div className="mb-5 flex flex-wrap items-center gap-2">
-        <SearchField value={search} onChange={setSearch} placeholder="Filter albums" className="min-w-0 flex-1 sm:max-w-sm" />
-        <SelectField value={sort} options={SORTS} onChange={setSort} label="Sort albums" className="w-44" />
-        <span className="ml-auto text-sm text-muted tabular-nums">{!list.loading && plural(list.total, "album")}</span>
-      </div>
-      {list.error && list.items.length === 0 ? (
-        <ErrorState message={list.error} onRetry={list.reload} />
-      ) : list.loading && list.items.length === 0 ? (
-        <AlbumGridSkeleton />
-      ) : list.items.length === 0 ? (
-        <EmptyState icon={Disc3} title="No albums found" message={q || genre ? "Try a different filter." : "Albums appear here after a Music library has been scanned."} />
-      ) : (
-        <div className={`${ALBUM_GRID} transition-opacity ${list.loading ? "opacity-50" : ""}`}>
-          {list.items.map((album) => (
-            <AlbumCard key={album.id} album={album} />
-          ))}
-        </div>
-      )}
-      <div ref={sentinel} className="flex h-16 items-center justify-center">
-        {list.loadingMore && <Spinner className="size-6 text-muted" />}
-      </div>
-    </section>
+    <MusicGridTab
+      label="Albums"
+      noun="album"
+      icon={Disc3}
+      search={search}
+      onSearch={setSearch}
+      toolbar={<SelectField value={sort} options={SORTS} onChange={setSort} label="Sort albums" className="flex-1 sm:w-44 sm:flex-none" />}
+      queryKey={JSON.stringify([q, genre, sort])}
+      fetchPage={(offset, limit, signal) => api.albums({ q, genre, sort, limit, offset }, signal)}
+      renderItem={(album) => <AlbumCard key={album.id} album={album} />}
+      skeleton={<AlbumGridSkeleton />}
+      emptyMessage={q || genre ? "Try a different filter." : "Albums appear here after a Music library has been scanned."}
+    />
   );
 }
 

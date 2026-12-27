@@ -1,22 +1,21 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { MicVocal } from "lucide-react";
 import { api } from "../../api/client";
 import type { Artist } from "../../api/types";
 import { plural } from "../../lib/format";
-import { useAsync, useDebounced, useInfiniteSentinel } from "../../lib/hooks";
-import { usePagedList } from "../../lib/paging";
+import { useAsync, useDebounced } from "../../lib/hooks";
 import { Link, routes } from "../../lib/router";
 import { useAudioEngine } from "../../context/AudioPlayerContext";
-import { useAuth } from "../../context/AuthContext";
 import { MediaArt } from "../../components/MediaArt";
-import { EmptyState, ErrorState, SearchField, Spinner } from "../../components/ui";
+import { ErrorState, Spinner } from "../../components/ui";
 import { AlbumCard } from "./AlbumViews";
+import { MusicGridTab } from "./MusicGridTab";
 import { ALBUM_GRID, BackLink, DetailHeader, PlayActions, TrackTable } from "./shared";
 
 /** Rows shown on an artist page before "Show all" is pressed. */
 const TRACK_PREVIEW = 50;
 
-function ArtistCard({ artist }: { artist: Artist }) {
+const ArtistCard = memo(function ArtistCard({ artist }: { artist: Artist }) {
   return (
     <Link to={routes.artist(artist.id)} className="group/card block cursor-pointer text-center">
       <MediaArt
@@ -31,45 +30,38 @@ function ArtistCard({ artist }: { artist: Artist }) {
       </div>
     </Link>
   );
+});
+
+function ArtistGridSkeleton() {
+  return (
+    <div className={ALBUM_GRID} aria-busy="true">
+      {Array.from({ length: 14 }, (_, i) => (
+        <div key={i}>
+          <div className="skeleton aspect-square rounded-full" />
+          <div className="skeleton mx-auto mt-3 h-3 w-2/3 rounded" />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function ArtistsTab() {
-  const { libraryRevision } = useAuth();
   const [search, setSearch] = useState("");
   const q = useDebounced(search.trim(), 250);
-  const list = usePagedList((offset, limit, signal) => api.artists({ q, limit, offset }, signal), [q, libraryRevision]);
-  const sentinel = useInfiniteSentinel(list.loadMore, list.hasMore && !list.loadingMore);
 
   return (
-    <section aria-label="Artists">
-      <div className="mb-5 flex flex-wrap items-center gap-2">
-        <SearchField value={search} onChange={setSearch} placeholder="Filter artists" className="min-w-0 flex-1 sm:max-w-sm" />
-        <span className="ml-auto text-sm text-muted tabular-nums">{!list.loading && plural(list.total, "artist")}</span>
-      </div>
-      {list.error && list.items.length === 0 ? (
-        <ErrorState message={list.error} onRetry={list.reload} />
-      ) : list.loading && list.items.length === 0 ? (
-        <div className={ALBUM_GRID} aria-busy="true">
-          {Array.from({ length: 14 }, (_, i) => (
-            <div key={i}>
-              <div className="skeleton aspect-square rounded-full" />
-              <div className="skeleton mx-auto mt-3 h-3 w-2/3 rounded" />
-            </div>
-          ))}
-        </div>
-      ) : list.items.length === 0 ? (
-        <EmptyState icon={MicVocal} title="No artists found" message={q ? "Try a different name." : "Artists appear here after a Music library has been scanned."} />
-      ) : (
-        <div className={`${ALBUM_GRID} transition-opacity ${list.loading ? "opacity-50" : ""}`}>
-          {list.items.map((artist) => (
-            <ArtistCard key={artist.id} artist={artist} />
-          ))}
-        </div>
-      )}
-      <div ref={sentinel} className="flex h-16 items-center justify-center">
-        {list.loadingMore && <Spinner className="size-6 text-muted" />}
-      </div>
-    </section>
+    <MusicGridTab
+      label="Artists"
+      noun="artist"
+      icon={MicVocal}
+      search={search}
+      onSearch={setSearch}
+      queryKey={q}
+      fetchPage={(offset, limit, signal) => api.artists({ q, limit, offset }, signal)}
+      renderItem={(artist) => <ArtistCard key={artist.id} artist={artist} />}
+      skeleton={<ArtistGridSkeleton />}
+      emptyMessage={q ? "Try a different name." : "Artists appear here after a Music library has been scanned."}
+    />
   );
 }
 

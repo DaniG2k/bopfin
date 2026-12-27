@@ -7,7 +7,10 @@ interface PagedState<T> {
   total: number;
   loading: boolean;
   loadingMore: boolean;
+  /** The first page couldn't be loaded; `items` may still hold the previous query's results. */
   error: string | null;
+  /** The last `loadMore` failed; `items` are intact and `loadMore` may be called again. */
+  loadMoreError: string | null;
   /** The server returned nothing new: stop asking, whatever `total` says. */
   exhausted: boolean;
 }
@@ -33,6 +36,7 @@ export function usePagedList<T extends { id: string }>(
     loading: true,
     loadingMore: false,
     error: null,
+    loadMoreError: null,
     exhausted: false,
   });
   const [nonce, setNonce] = useState(0);
@@ -47,12 +51,20 @@ export function usePagedList<T extends { id: string }>(
     const controller = new AbortController();
     controllerRef.current = controller;
     const mine = ++generation.current;
-    setState((previous) => ({ ...previous, loading: true, loadingMore: false, error: null }));
+    setState((previous) => ({ ...previous, loading: true, loadingMore: false, error: null, loadMoreError: null }));
     fetchRef
       .current(0, pageSize, controller.signal)
       .then((page) => {
         if (mine !== generation.current) return;
-        setState({ items: page.items, total: page.total, loading: false, loadingMore: false, error: null, exhausted: page.items.length === 0 });
+        setState({
+          items: page.items,
+          total: page.total,
+          loading: false,
+          loadingMore: false,
+          error: null,
+          loadMoreError: null,
+          exhausted: page.items.length === 0,
+        });
       })
       .catch((cause: unknown) => {
         if (mine !== generation.current || isAbort(cause)) return;
@@ -67,7 +79,7 @@ export function usePagedList<T extends { id: string }>(
     const signal = controllerRef.current?.signal;
     if (!signal || current.loading || current.loadingMore || current.exhausted || current.items.length >= current.total) return;
     const mine = generation.current;
-    setState((previous) => ({ ...previous, loadingMore: true }));
+    setState((previous) => ({ ...previous, loadingMore: true, loadMoreError: null }));
     fetchRef
       .current(current.items.length, pageSize, signal)
       .then((page) => {
@@ -87,7 +99,7 @@ export function usePagedList<T extends { id: string }>(
       })
       .catch((cause: unknown) => {
         if (mine !== generation.current || isAbort(cause)) return;
-        setState((previous) => ({ ...previous, loadingMore: false, error: errorMessage(cause) }));
+        setState((previous) => ({ ...previous, loadingMore: false, loadMoreError: errorMessage(cause) }));
       });
   }, [pageSize]);
 
