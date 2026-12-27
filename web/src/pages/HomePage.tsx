@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Clapperboard, FolderPlus, Music, ScanLine, Shuffle } from "lucide-react";
 import { api } from "../api/client";
 import type { CinemaHome, MediaItem, ShowSummary } from "../api/types";
-import { formatCount } from "../lib/format";
+import { formatCount, plural } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import { Link, routes } from "../lib/router";
 import { useAudioEngine, useAudioSelector } from "../context/AudioPlayerContext";
@@ -71,19 +71,19 @@ function MusicStrip({ tracks }: { tracks: number }) {
         <div className="relative">
           <div className="text-xs font-bold tracking-[0.22em] text-green uppercase">Bopfin Music</div>
           <h2 className="mt-1 font-display text-2xl text-ink md:text-3xl">
-            {formatCount(tracks)} tracks. One true shuffle.
+            {plural(tracks, "track")} in your library
           </h2>
-          <p className="mt-1 max-w-xl text-sm text-muted">Every track in your library dealt into a single deck — no repeats until you've heard them all.</p>
+          <p className="mt-1 max-w-xl text-sm text-muted">Browse your albums, artists and playlists, or kick off a full-library shuffle.</p>
         </div>
         <div className="relative flex flex-wrap gap-3">
-          <button type="button" className="btn btn-lg btn-primary cursor-pointer rounded-full" disabled={starting} onClick={() => void engine.startShuffle()}>
-            {starting ? <Spinner className="size-5" /> : <Shuffle className="size-5" aria-hidden />}
-            Shuffle Entire Library
-          </button>
-          <Link to={routes.music} className="btn btn-lg btn-outline cursor-pointer rounded-full">
+          <Link to={routes.music} className="btn btn-lg btn-primary cursor-pointer rounded-full">
             <Music className="size-5" aria-hidden />
             Open Music
           </Link>
+          <button type="button" className="btn btn-lg btn-outline cursor-pointer rounded-full" disabled={starting} onClick={() => void engine.startShuffle()}>
+            {starting ? <Spinner className="size-5" /> : <Shuffle className="size-5" aria-hidden />}
+            Shuffle Entire Library
+          </button>
         </div>
       </div>
     </section>

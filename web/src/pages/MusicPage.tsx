@@ -24,11 +24,6 @@ const SHUFFLE_MODES: { id: ShuffleMode; label: string; icon: LucideIcon; title: 
   { id: "uniform", label: "Pure Random", icon: Dices, title: "Uniform Fisher–Yates over every matching track" },
 ];
 
-const MODE_BLURB: Record<ShuffleMode, string> = {
-  smart: "Every matching track is dealt exactly once, with each artist spread evenly across the deck so no one dominates a stretch.",
-  uniform: "A cryptographically seeded Fisher–Yates shuffle over the whole library. Truly uniform: clusters and streaks included.",
-};
-
 type Tab = "songs" | "albums" | "artists" | "playlists";
 
 const TABS: { id: Tab; label: string; to: string; icon: LucideIcon }[] = [
@@ -106,16 +101,14 @@ function ShuffleHero({ stats, filter, onFilter }: { stats: MusicStats | null; fi
 
       <div className="animate-rise px-4 pt-8 pb-6 md:px-12 md:pt-12">
         <div className="max-w-3xl lg:w-[65%]">
-          <div className="inline-flex items-center gap-2 rounded-full bg-mint px-3 py-1.5 text-xs font-bold tracking-wider text-green uppercase">
-            <span className="size-2 rounded-full bg-green" aria-hidden />
-            True Global Shuffle
-          </div>
-          <h1 className="mt-3 font-display text-4xl leading-[1.03] text-balance text-ink sm:text-5xl lg:text-6xl">
-            Your entire library.
+          <h1 className="font-display text-4xl leading-[1.03] text-balance text-ink sm:text-5xl lg:text-6xl">
+            Your music,
             <br />
-            <span className="text-violet">One perfect shuffle.</span>
+            <span className="text-violet">ready to play.</span>
           </h1>
-          <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-muted md:text-base">{MODE_BLURB[shuffleMode]}</p>
+          <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-muted md:text-base">
+            Browse your albums, artists and playlists, or shuffle the whole collection in lossless quality.
+          </p>
 
           <div className="mt-7 flex flex-wrap items-center gap-4">
             <button
