@@ -1307,6 +1307,15 @@ async fn music_streams_end_with_playback_and_can_be_repeated() {
     assert_eq!(app.status(Method::DELETE, "/Videos/ActiveEncodings?playSessionId=abc").await, 204);
     assert_eq!(app.status(Method::GET, &segment).await, 404);
     wait_until("the segments are gone", || folders() == 0).await;
+
+    // Deleting the file as an admin also ends playback on another user's device.
+    let text = guest.request(Method::GET, &playlist).send().await.unwrap().text().await.unwrap();
+    let segment = format!("/Audio/{track}/{}", links(&text)[0]);
+    assert_eq!(guest.status(Method::GET, &segment).await, 200);
+    let id = &s.get("/music/tracks").await["items"][0]["id"];
+    s.delete(&format!("/music/tracks/{}", str(id))).await;
+    assert_eq!(guest.status(Method::GET, &segment).await, 404);
+    wait_until("the deleted track's segments are gone", || folders() == 0).await;
 }
 
 async fn wait_until(what: &str, is_true: impl Fn() -> bool) {

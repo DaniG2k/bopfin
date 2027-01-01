@@ -289,6 +289,8 @@ exit 1"#,
     let mut writer = writer.expect("the scanner reads the image");
     let write = s.post("/playlists", json!({ "name": "Mix" }));
     tokio::time::timeout(Duration::from_secs(3), write).await.expect("the database is not locked");
+    let track = &s.get("/music/tracks").await["items"][0];
+    s.fails(Method::DELETE, &format!("/music/tracks/{}", str(&track["id"])), None, 409, "library_busy").await;
     writer.write_all(JPEG).unwrap();
     drop(writer);
 
@@ -296,4 +298,130 @@ exit 1"#,
     let artist = s.get("/music/artists").await["items"][0].clone();
     assert_eq!(artist["name"], "Björk");
     assert!(artist["art_url"].is_string(), "{artist}");
+}
+
+#[tokio::test]
+async fn permanent_deletion_updates_the_catalogue_playlists_and_existing_decks() {
+    let s = collection().await;
+    let tracks = s.get("/music/tracks").await;
+    let track = find(&tracks["items"], "Voyager");
+    let id = str(&track["id"]);
+    let url = format!("/music/tracks/{id}");
+    let album_url = format!("/music/albums/{}", str(&track["album_id"]));
+    let artist_url = format!("/music/artists/{}", str(&track["artist_id"]));
+    let file = s.media().join("music/Daft Punk/Discovery/CD2/1.wav");
+    let playlist = s.post("/playlists", json!({"name": "Road trip"})).await;
+    let list = format!("/playlists/{}", str(&playlist["playlist"]["id"]));
+    s.post(&format!("{list}/items"), json!({"track_ids": [id]})).await;
+    s.post(&format!("{url}/favorite"), json!({})).await;
+    s.post(&format!("{url}/scrobble"), json!({})).await;
+    let deck = s.post("/music/shuffle", json!({"start_track_id": id})).await;
+    let session = str(&deck["session_id"]);
+    assert_eq!(s.get("/search?q=voyager").await["tracks"][0]["id"], id);
+    assert!(file.is_file());
+
+    assert_eq!(s.call(Method::DELETE, &url, None).await.0, 204);
+    assert!(!file.exists());
+    assert_eq!(s.get("/music/tracks?q=voyager").await["total"], 0);
+    assert_eq!(s.get("/search?q=voyager").await["tracks"], json!([]));
+    assert_eq!(s.get(&list).await["tracks"], json!([]));
+    for table in ["track_plays", "track_favorites", "playlist_items"] {
+        let count: i64 = s
+            .app
+            .db
+            .conn()
+            .unwrap()
+            .query_row(&format!("SELECT count(*) FROM {table} WHERE track_id = ?1"), [id], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 0, "{table}");
+    }
+    let page = s.get(&format!("/music/shuffle/{session}?limit=7")).await;
+    assert_eq!(page["next_offset"], 8);
+    assert_eq!(page["tracks"].as_array().unwrap().len(), 7);
+    assert!(!titles(&page["tracks"]).contains(&"Voyager"));
+    let album = &s.get(&album_url).await["album"];
+    assert_eq!(album["track_count"], 2);
+    assert_eq!(album["duration_sec"], 2.0);
+    let artist = &s.get(&artist_url).await["artist"];
+    assert_eq!(artist["album_count"], 1);
+    assert_eq!(artist["track_count"], 3);
+    // The two remaining songs still share the embedded cover.
+    let cover = str(&album["art_url"]).strip_prefix("/api/v1").unwrap();
+    assert_eq!(s.send(cover, &[]).await.bytes().await.unwrap().as_ref(), JPEG);
+    s.fails(Method::DELETE, &url, None, 404, "not_found").await;
+
+    for title in ["One More Time", "Aerodynamic"] {
+        s.delete(&format!("/music/tracks/{}", str(&find(&tracks["items"], title)["id"]))).await;
+    }
+    s.fails(Method::GET, &album_url, None, 404, "not_found").await;
+    let artist = &s.get(&artist_url).await["artist"];
+    assert_eq!(artist["album_count"], 0);
+    assert_eq!(artist["track_count"], 1);
+    s.delete(&format!("/music/tracks/{}", str(&find(&tracks["items"], "Da Funk")["id"]))).await;
+    s.fails(Method::GET, &artist_url, None, 404, "not_found").await;
+    let hits = &s.get("/music/albums?q=hits").await["items"][0];
+    let various = format!("/music/artists/{}", str(&hits["artist_id"]));
+    assert_eq!(s.get(&various).await["artist"]["track_count"], 2);
+    s.delete(&format!("/music/tracks/{}", str(&find(&tracks["items"], "Teardrop")["id"]))).await;
+    s.fails(Method::GET, &various, None, 404, "not_found").await;
+    assert_eq!(s.get("/music/albums?q=hits").await["items"][0]["artist"], "Björk");
+    assert_eq!(s.rescan().await["files_added"], 0);
+    assert_eq!(s.get("/music/tracks").await["total"], 3);
+}
+
+#[tokio::test]
+async fn only_admins_can_delete_tracks_and_missing_files_are_pruned() {
+    let s = Server::new().await;
+    let path = s.write("music/song.wav", wav());
+    s.library("music", "music").await;
+    let track = &s.get("/music/tracks").await["items"][0];
+    let url = format!("/music/tracks/{}", str(&track["id"]));
+    assert_eq!(s.member().await.call(Method::DELETE, &url, None).await.0, 403);
+    assert!(path.is_file());
+    assert_eq!(s.get("/music/tracks").await["total"], 1);
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(s.call(Method::DELETE, &url, None).await.0, 204);
+    for kind in ["tracks", "albums", "artists"] {
+        assert_eq!(s.get(&format!("/music/{kind}")).await["total"], 0);
+    }
+    s.fails(Method::DELETE, "/music/tracks/999", None, 404, "not_found").await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn deletion_rejects_replaced_files_and_unwritable_folders() {
+    use std::{
+        fs,
+        os::unix::fs::{PermissionsExt, symlink},
+    };
+
+    let s = Server::new().await;
+    let file = s.write("music/song.wav", wav());
+    s.library("music", "music").await;
+    let track = &s.get("/music/tracks").await["items"][0];
+    let url = format!("/music/tracks/{}", str(&track["id"]));
+    let dir = file.parent().unwrap();
+    let perms = fs::metadata(dir).unwrap().permissions();
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o555)).unwrap();
+    // Root and some filesystems can still write to this directory.
+    if tempfile::tempfile_in(dir).is_err() {
+        let (status, body) = s.call(Method::DELETE, &url, None).await;
+        fs::set_permissions(dir, perms).unwrap();
+        assert_eq!(status, 403);
+        assert_eq!(body["error"]["code"], "permission_denied");
+        assert!(str(&body["error"]["message"]).contains("folder"));
+        assert!(file.exists());
+    } else {
+        fs::set_permissions(dir, perms).unwrap();
+    }
+    fs::remove_file(&file).unwrap();
+    let outside = s.write("outside.wav", wav());
+    symlink(&outside, &file).unwrap();
+    s.fails(Method::DELETE, &url, None, 403, "permission_denied").await;
+    assert!(outside.is_file() && file.is_symlink());
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    s.fails(Method::DELETE, &url, None, 409, "not_regular_file").await;
+    assert!(file.is_dir());
+    assert_eq!(s.get("/music/tracks").await["items"][0]["id"], track["id"]);
 }

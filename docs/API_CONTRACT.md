@@ -374,6 +374,15 @@ interface Artist {
 ### `GET /api/v1/music/tracks?q=&artist_id=&album_id=&genre=&lossless=&favorite=&sort=title|artist|album|added|year|plays&limit=100&offset=0`
 Response: `{ "items": Track[], "total": number }`
 
+### `DELETE /api/v1/music/tracks/:id` (Admin) -> `204`
+
+Permanently deletes the audio file from the server and removes the track from all users' playlists, favorites, play history and search results. Empty albums and artists are removed. Existing shuffle sessions skip the track. A missing file still allows cleanup of the indexed track.
+
+- `403 forbidden` for non-admins or a linked target, `404 not_found` for an unknown track.
+- `409 library_busy` during a music scan or another deletion. Retry when it finishes.
+- `409 not_regular_file` if the path is no longer a regular file.
+- `409 read_only_library` or `403 permission_denied` if the folder is read-only or access is denied. Check write permissions and Docker Compose `:ro` mounts. A failed file removal leaves the index unchanged.
+
 ### `GET /api/v1/music/albums?q=&artist_id=&genre=&sort=title|artist|year|added&limit=60&offset=0`
 Response: `{ "items": Album[], "total": number }`
 

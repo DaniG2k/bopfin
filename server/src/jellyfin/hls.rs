@@ -324,9 +324,18 @@ impl Streams {
     /// Ends the streams of a user that `is_meant` selects, and their transcoder sessions, even
     /// those that are only just starting.
     pub async fn close(&self, app: &AppState, user_id: i64, is_meant: impl Fn(&Stream) -> bool) {
+        self.close_matching(app, |e| e.user_id == user_id && is_meant(&e.stream)).await;
+    }
+
+    /// A deleted track is gone for every user and device.
+    pub async fn close_track(&self, app: &AppState, id: Id) {
+        self.close_matching(app, |e| e.stream.item == ItemId::Track(id.0)).await;
+    }
+
+    async fn close_matching(&self, app: &AppState, matches: impl Fn(&Entry) -> bool) {
         let closed: Vec<_> = {
             let mut streams = self.0.lock();
-            streams.extract_if(|_, e| e.user_id == user_id && is_meant(&e.stream)).map(|(_, entry)| entry).collect()
+            streams.extract_if(|_, e| matches(e)).map(|(_, entry)| entry).collect()
         };
         closed.iter().for_each(|entry| entry.close());
         for entry in closed {

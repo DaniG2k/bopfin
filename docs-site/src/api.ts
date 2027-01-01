@@ -102,6 +102,7 @@ export const api: Guide = {
     endpoints('music', 'Music & shuffle', [
       ['GET', '/music/stats', 'Totals, lossless count and genres'],
       ['GET', '/music/tracks', 'Browse tracks by artist_id, album_id, genre, lossless or favorite'],
+      ['DELETE', '/music/tracks/:id', 'Admin · Permanently delete the audio file and remove it from the library and all playlists. Returns 204 even if the file was already missing. Requires a writable music folder.'],
       ['GET', '/music/albums', 'Browse albums'],
       ['GET', '/music/albums/:id', 'Album and tracks'],
       ['GET', '/music/artists', 'Browse artists'],

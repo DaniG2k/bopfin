@@ -32,6 +32,7 @@ function QueueRow({ entry, onJump, onRemove }: { entry: QueueEntry; onJump: () =
         </span>
         <span className="font-mono text-xs text-muted tabular-nums">{formatClock(track.duration_sec)}</span>
       </button>
+      <TrackMenu track={track} />
       <button
         type="button"
         onClick={onRemove}

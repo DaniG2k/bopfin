@@ -3,14 +3,14 @@ import { MicVocal } from "lucide-react";
 import { api } from "../../api/client";
 import type { Artist } from "../../api/types";
 import { plural } from "../../lib/format";
-import { useAsync, useDebounced } from "../../lib/hooks";
+import { useDebounced } from "../../lib/hooks";
 import { Link, routes } from "../../lib/router";
 import { useAudioEngine } from "../../context/AudioPlayerContext";
 import { MediaArt } from "../../components/MediaArt";
 import { ErrorState, Spinner } from "../../components/ui";
 import { AlbumCard } from "./AlbumViews";
 import { MusicGridTab } from "./MusicGridTab";
-import { ALBUM_GRID, BackLink, DetailHeader, PlayActions, TrackTable } from "./shared";
+import { ALBUM_GRID, BackLink, DetailHeader, PlayActions, TrackTable, useMusicDetail } from "./shared";
 
 /** Rows shown on an artist page before "Show all" is pressed. */
 const TRACK_PREVIEW = 50;
@@ -67,7 +67,7 @@ export function ArtistsTab() {
 
 export function ArtistDetail({ id }: { id: string }) {
   const engine = useAudioEngine();
-  const { data, error, reload } = useAsync((signal) => api.artist(id, signal), [id]);
+  const { data, error, reload } = useMusicDetail(id, api.artist, routes.artists);
   const [showAll, setShowAll] = useState(false);
 
   if (error && !data) return <ErrorState message={error} onRetry={reload} />;

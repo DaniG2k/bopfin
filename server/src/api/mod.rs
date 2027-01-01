@@ -55,6 +55,7 @@ pub fn router(app: &AppState) -> Router<AppState> {
         .route("/media/{id}/favorite", post(cinema::add_favorite).delete(cinema::remove_favorite))
         .route("/music/stats", get(music::stats))
         .route("/music/tracks", get(music::tracks))
+        .route("/music/tracks/{id}", delete(music::delete_track))
         .route("/music/tracks/{id}/scrobble", post(music::scrobble))
         .route("/music/tracks/{id}/favorite", post(music::add_favorite).delete(music::remove_favorite))
         .route("/music/albums", get(music::albums))

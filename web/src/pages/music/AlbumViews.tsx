@@ -3,14 +3,14 @@ import { Disc3, Play } from "lucide-react";
 import { api, errorMessage } from "../../api/client";
 import type { Album, AlbumSort, Track } from "../../api/types";
 import { formatRuntime, plural } from "../../lib/format";
-import { useAsync, useDebounced } from "../../lib/hooks";
+import { useDebounced } from "../../lib/hooks";
 import { Link, routes } from "../../lib/router";
 import { useAudioEngine } from "../../context/AudioPlayerContext";
 import { useToast } from "../../context/ToastContext";
 import { MediaArt } from "../../components/MediaArt";
 import { ErrorState, Pill, SelectField, Spinner } from "../../components/ui";
 import { MusicGridTab } from "./MusicGridTab";
-import { ALBUM_GRID, BackLink, DetailHeader, PlayActions, TrackTable } from "./shared";
+import { ALBUM_GRID, BackLink, DetailHeader, PlayActions, TrackTable, useMusicDetail } from "./shared";
 
 const SORTS: { id: AlbumSort; label: string }[] = [
   { id: "artist", label: "Artist" },
@@ -115,7 +115,7 @@ function byDisc(tracks: Track[]): { disc: number; tracks: Track[] }[] {
 
 export function AlbumDetail({ id }: { id: string }) {
   const engine = useAudioEngine();
-  const { data, error, reload } = useAsync((signal) => api.album(id, signal), [id]);
+  const { data, error, reload } = useMusicDetail(id, api.album, routes.albums);
   const discs = useMemo(() => byDisc(data?.tracks ?? []), [data]);
   const ordered = useMemo(() => discs.flatMap((entry) => entry.tracks), [discs]);
 

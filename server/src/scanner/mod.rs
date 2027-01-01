@@ -24,6 +24,7 @@ use crate::{
     state::AppState,
 };
 
+pub(crate) use self::music::refresh_after_deletion;
 pub use self::music::refresh_artists;
 
 /// One library, or every library.
@@ -31,6 +32,8 @@ type Job = Option<i64>;
 
 #[derive(Default)]
 pub struct ScanManager {
+    /// A song must not disappear between the directory walk and the final metadata batch.
+    pub(crate) music: tokio::sync::Mutex<()>,
     state: Mutex<State>,
     files_scanned: AtomicU64,
     files_added: AtomicU64,
@@ -225,6 +228,7 @@ type Known = HashMap<String, (i64, String)>;
 
 impl Scan<'_> {
     fn run(&self, kind: LibraryKind) -> anyhow::Result<()> {
+        let _music = (kind == LibraryKind::Music).then(|| self.app.scan.music.blocking_lock());
         let tree = Tree::read(&self.root).with_context(|| format!("cannot read {}", self.root.display()))?;
         match kind {
             LibraryKind::Movies | LibraryKind::Tv => {

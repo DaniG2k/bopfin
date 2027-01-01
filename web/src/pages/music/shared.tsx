@@ -1,7 +1,10 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { ArrowLeft, ListEnd, Play, Shuffle } from "lucide-react";
 import type { Track, TrackQuery } from "../../api/types";
-import { Link } from "../../lib/router";
+import { ApiError } from "../../api/client";
+import { useAsync } from "../../lib/hooks";
+import { Link, navigate } from "../../lib/router";
+import { useAuth } from "../../context/AuthContext";
 import { useAudioEngine, useAudioSelector, useNowPlaying } from "../../context/AudioPlayerContext";
 import { MediaArt, type ArtVariant } from "../../components/MediaArt";
 import { TrackListHeader, TrackRow } from "../../components/TrackRow";
@@ -30,6 +33,22 @@ export function filterLabel(filter: TrackFilter): string {
   if (filter.kind === "favorites") return "Favorites";
   if (filter.kind === "genre") return filter.genre;
   return "Entire Library";
+}
+
+/** A library update can prune the album or artist currently on screen. */
+export function useMusicDetail<T>(id: string, fetch: (id: string, signal: AbortSignal) => Promise<T>, parent?: string) {
+  const { libraryRevision } = useAuth();
+  const initialRevision = useRef(libraryRevision);
+  return useAsync(async (signal) => {
+    try {
+      return await fetch(id, signal);
+    } catch (cause) {
+      if (parent && !signal.aborted && libraryRevision !== initialRevision.current && cause instanceof ApiError && cause.status === 404) {
+        navigate(parent, { replace: true });
+      }
+      throw cause;
+    }
+  }, [id, libraryRevision]);
 }
 
 export function BackLink({ to, children }: { to: string; children: ReactNode }) {

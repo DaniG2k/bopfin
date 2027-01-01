@@ -296,6 +296,7 @@ export const api = {
     get<ShuffleResponse>(`/music/shuffle/${id(sessionId)}`, { query: { offset, limit } }),
   reshuffle: (sessionId: string, body: ReshuffleRequest) =>
     post<ShuffleResponse>(`/music/shuffle/${id(sessionId)}/reshuffle`, body),
+  deleteTrack: (trackId: string) => del(`/music/tracks/${id(trackId)}`),
   scrobble: (trackId: string) => post<void>(`/music/tracks/${id(trackId)}/scrobble`),
   setTrackFavorite: (trackId: string, favorite: boolean) =>
     favorite

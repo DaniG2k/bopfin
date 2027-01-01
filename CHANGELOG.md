@@ -7,6 +7,11 @@ All notable changes to **Bopfin Media Server** are recorded here. The format fol
 
 ## [Unreleased]
 
+## [0.3.2] - 2027-01-01
+
+### Added
+- Admin-only permanent song deletion (`DELETE /api/v1/music/tracks/{id}`) with a confirmation modal from track menus, the queue drawer, and the desktop/mobile audio player bar. Unlinks the audio file from disk before updating SQLite, rejects symlinks and path traversal, preserves database records if the music library is mounted read-only, cleans up empty albums/artists/playlists/artwork, closes active Jellyfin streams, and advances the active playback queue cleanly.
+
 ## [0.3.1] - 2026-12-27
 
 ### Added
@@ -62,7 +67,8 @@ All notable changes to **Bopfin Media Server** are recorded here. The format fol
   - Multi-stage [`Dockerfile`](Dockerfile) and [`docker-compose.yml`](docker-compose.yml) with `/dev/dri` hardware transcoding passthrough.
   - GitHub Actions workflows for CI (`.github/workflows/ci.yml`), multi-architecture Releases with `SHA256SUMS` (`.github/workflows/release.yml`), and Cloudflare Pages deployments (`.github/workflows/site.yml`).
 
-[Unreleased]: https://github.com/DaniG2k/bopfin/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/DaniG2k/bopfin/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/DaniG2k/bopfin/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/DaniG2k/bopfin/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/DaniG2k/bopfin/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/DaniG2k/bopfin/compare/v0.1.0...v0.2.0

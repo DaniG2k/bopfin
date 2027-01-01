@@ -6,7 +6,7 @@ use std::{
 };
 
 use rayon::prelude::*;
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, Params, Transaction, params};
 
 use super::{
     Scan, pool,
@@ -97,8 +97,7 @@ impl Scan<'_> {
         // Reading files takes a while, so it is done before anyone else is kept from writing.
         let images = self.artist_images(&conn, tree)?;
         let tx = write_tx(&mut conn)?;
-        infer_album_artists(&tx, self.library)?;
-        refresh_albums(&tx, self.library)?;
+        refresh_albums(&tx, Albums::Library(self.library))?;
         refresh_artists(&tx)?;
         for (key, art) in &images {
             art.record(&tx)?;
@@ -247,21 +246,43 @@ fn artist(tx: &Connection, cache: &mut HashMap<String, i64>, name: &str) -> anyh
     Ok(id)
 }
 
+enum Albums {
+    Library(i64),
+    One(i64),
+}
+
+/// A compilation can gain a different majority artist when a song disappears.
+/// Include both its old and new album artist in the totals.
+pub(crate) fn refresh_after_deletion(
+    tx: &Transaction,
+    album: i64,
+    artist: i64,
+    album_artist: i64,
+) -> anyhow::Result<()> {
+    refresh_albums(tx, Albums::One(album))?;
+    refresh_selected_artists(
+        tx,
+        "id IN (?1, ?2, (SELECT artist_id FROM albums WHERE id = ?3))",
+        (artist, album_artist, album),
+    )?;
+    Ok(())
+}
+
 /// Albums without an album artist tag get the artist of most of their tracks, or
 /// "Various Artists" when nobody dominates.
-fn infer_album_artists(tx: &Transaction, library: i64) -> anyhow::Result<()> {
+fn infer_album_artists(tx: &Transaction, column: &str, id: i64) -> anyhow::Result<()> {
     struct Tally {
         total: i64,
         top: (i64, i64, String),
     }
     let mut albums: HashMap<i64, Tally> = HashMap::new();
     {
-        let mut stmt = tx.prepare(
+        let mut stmt = tx.prepare(&format!(
             "SELECT t.album_id, t.artist_id, r.name, count(*) FROM tracks t
              JOIN albums a ON a.id = t.album_id JOIN artists r ON r.id = t.artist_id
-             WHERE a.library_id = ?1 AND a.artist_inferred = 1 GROUP BY t.album_id, t.artist_id ORDER BY t.artist_id",
-        )?;
-        let mut rows = stmt.query([library])?;
+             WHERE a.{column} = ?1 AND a.artist_inferred = 1 GROUP BY t.album_id, t.artist_id ORDER BY t.artist_id",
+        ))?;
+        let mut rows = stmt.query([id])?;
         while let Some(row) = rows.next()? {
             let (album, artist, name, count): (i64, i64, String, i64) =
                 (row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?);
@@ -285,47 +306,74 @@ fn infer_album_artists(tx: &Transaction, library: i64) -> anyhow::Result<()> {
         .execute((album, id, name))?;
     }
     tx.execute(
-        "UPDATE tracks SET album_artist = a.artist, album_artist_id = a.artist_id FROM albums a
-         WHERE a.id = tracks.album_id AND a.library_id = ?1 AND a.artist_inferred = 1
-             AND (tracks.album_artist_id != a.artist_id OR tracks.album_artist != a.artist)",
-        [library],
+        &format!(
+            "UPDATE tracks SET album_artist = a.artist, album_artist_id = a.artist_id FROM albums a
+             WHERE a.id = tracks.album_id AND a.{column} = ?1 AND a.artist_inferred = 1
+                 AND (tracks.album_artist_id != a.artist_id OR tracks.album_artist != a.artist)"
+        ),
+        [id],
     )?;
     Ok(())
 }
 
-fn refresh_albums(tx: &Transaction, library: i64) -> rusqlite::Result<()> {
+fn refresh_albums(tx: &Transaction, albums: Albums) -> anyhow::Result<()> {
+    let (column, id) = match albums {
+        Albums::Library(library) => ("library_id", library),
+        Albums::One(album) => ("id", album),
+    };
+    infer_album_artists(tx, column, id)?;
     tx.execute(
-        "DELETE FROM albums WHERE library_id = ?1 AND NOT EXISTS (SELECT 1 FROM tracks t WHERE t.album_id = albums.id)",
-        [library],
+        &format!(
+            "DELETE FROM albums WHERE {column} = ?1
+             AND NOT EXISTS (SELECT 1 FROM tracks t WHERE t.album_id = albums.id)"
+        ),
+        [id],
     )?;
     tx.execute(
-        "UPDATE albums SET
-             track_count = (SELECT count(*) FROM tracks t WHERE t.album_id = albums.id),
-             duration_sec = (SELECT sum(duration_sec) FROM tracks t WHERE t.album_id = albums.id),
-             year = (SELECT max(year) FROM tracks t WHERE t.album_id = albums.id),
-             added_at = (SELECT max(added_at) FROM tracks t WHERE t.album_id = albums.id),
-             genre = (SELECT genre FROM tracks t WHERE t.album_id = albums.id AND genre IS NOT NULL
-                      GROUP BY genre ORDER BY count(*) DESC, genre LIMIT 1),
-             art_hash = (SELECT art_hash FROM tracks t WHERE t.album_id = albums.id AND art_hash IS NOT NULL
-                         GROUP BY art_hash ORDER BY count(*) DESC, art_hash LIMIT 1)
-         WHERE library_id = ?1",
-        [library],
+        &format!(
+            "UPDATE albums SET
+                 track_count = (SELECT count(*) FROM tracks t WHERE t.album_id = albums.id),
+                 duration_sec = (SELECT sum(duration_sec) FROM tracks t WHERE t.album_id = albums.id),
+                 year = (SELECT max(year) FROM tracks t WHERE t.album_id = albums.id),
+                 added_at = (SELECT max(added_at) FROM tracks t WHERE t.album_id = albums.id),
+                 genre = (SELECT genre FROM tracks t WHERE t.album_id = albums.id AND genre IS NOT NULL
+                          GROUP BY genre ORDER BY count(*) DESC, genre LIMIT 1),
+                 art_hash = (SELECT art_hash FROM tracks t WHERE t.album_id = albums.id AND art_hash IS NOT NULL
+                             GROUP BY art_hash ORDER BY count(*) DESC, art_hash LIMIT 1)
+             WHERE {column} = ?1"
+        ),
+        [id],
     )?;
     Ok(())
 }
 
 /// Recomputes artist totals and drops artists nothing refers to any more.
 pub fn refresh_artists(conn: &Connection) -> rusqlite::Result<()> {
-    conn.execute_batch(
-        "UPDATE artists SET
-             album_count = (SELECT count(*) FROM albums a WHERE a.artist_id = artists.id),
-             track_count = (SELECT count(*) FROM tracks t WHERE t.artist_id = artists.id OR t.album_artist_id = artists.id);
-         DELETE FROM artists WHERE album_count = 0 AND track_count = 0;
-         UPDATE artists SET art_hash = coalesce(
-             (SELECT a.art_hash FROM albums a WHERE a.artist_id = artists.id AND a.art_hash IS NOT NULL
-              ORDER BY a.year DESC, a.id LIMIT 1),
-             (SELECT a.art_hash FROM tracks t JOIN albums a ON a.id = t.album_id
-              WHERE t.artist_id = artists.id AND a.art_hash IS NOT NULL LIMIT 1))
-         WHERE art_hash IS NULL;",
-    )
+    refresh_selected_artists(conn, "1", ())
+}
+
+fn refresh_selected_artists(conn: &Connection, selected: &str, args: impl Params + Copy) -> rusqlite::Result<()> {
+    conn.execute(
+        &format!(
+            "UPDATE artists SET
+                 album_count = (SELECT count(*) FROM albums a WHERE a.artist_id = artists.id),
+                 track_count = (SELECT count(*) FROM tracks t
+                                WHERE t.artist_id = artists.id OR t.album_artist_id = artists.id)
+             WHERE {selected}"
+        ),
+        args,
+    )?;
+    conn.execute(&format!("DELETE FROM artists WHERE album_count = 0 AND track_count = 0 AND {selected}"), args)?;
+    conn.execute(
+        &format!(
+            "UPDATE artists SET art_hash = coalesce(
+                 (SELECT a.art_hash FROM albums a WHERE a.artist_id = artists.id AND a.art_hash IS NOT NULL
+                  ORDER BY a.year DESC, a.id LIMIT 1),
+                 (SELECT a.art_hash FROM tracks t JOIN albums a ON a.id = t.album_id
+                  WHERE t.artist_id = artists.id AND a.art_hash IS NOT NULL LIMIT 1))
+             WHERE art_hash IS NULL AND {selected}"
+        ),
+        args,
+    )?;
+    Ok(())
 }

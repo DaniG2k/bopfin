@@ -3,14 +3,13 @@ import { ListMusic, ListX, Pencil, Plus, Trash2 } from "lucide-react";
 import { api, errorMessage } from "../../api/client";
 import type { Playlist } from "../../api/types";
 import { formatRelative, formatRuntime, plural } from "../../lib/format";
-import { useAsync } from "../../lib/hooks";
 import { refreshPlaylists, usePlaylists } from "../../lib/playlists";
 import { Link, navigate, routes } from "../../lib/router";
 import { useAudioEngine } from "../../context/AudioPlayerContext";
 import { useToast } from "../../context/ToastContext";
 import { MediaArt } from "../../components/MediaArt";
 import { EmptyState, ErrorState, FormError, MenuItem, Modal, ModalHeader, Spinner } from "../../components/ui";
-import { ALBUM_GRID, BackLink, DetailHeader, PlayActions, TrackTable } from "./shared";
+import { ALBUM_GRID, BackLink, DetailHeader, PlayActions, TrackTable, useMusicDetail } from "./shared";
 
 function playlistFacts(playlist: Playlist): string {
   return [plural(playlist.track_count, "track"), formatRuntime(playlist.duration_sec)].filter(Boolean).join(" · ");
@@ -137,7 +136,7 @@ export function PlaylistsTab() {
 export function PlaylistDetail({ id }: { id: string }) {
   const engine = useAudioEngine();
   const notify = useToast();
-  const { data, error, reload, setData } = useAsync((signal) => api.playlist(id, signal), [id]);
+  const { data, error, reload, setData } = useMusicDetail(id, api.playlist);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);

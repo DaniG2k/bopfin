@@ -4,6 +4,7 @@ import { isTypingTarget, useKeydown } from "./lib/hooks";
 import { Link, routes, useRoute, type Route } from "./lib/router";
 import { AudioPlayerProvider, useAudioSelector } from "./context/AudioPlayerContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
+import { TrackDeletionProvider } from "./context/TrackDeletionContext";
 import { ToastProvider } from "./context/ToastContext";
 import { VideoPlayerProvider, useVideoPlayer } from "./context/VideoPlayerContext";
 import { AudioPlayerBar } from "./components/AudioPlayerBar";
@@ -137,7 +138,9 @@ function Gate() {
       return (
         <AudioPlayerProvider>
           <VideoPlayerProvider>
-            <Shell />
+            <TrackDeletionProvider>
+              <Shell />
+            </TrackDeletionProvider>
           </VideoPlayerProvider>
         </AudioPlayerProvider>
       );

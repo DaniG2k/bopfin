@@ -1,24 +1,16 @@
-import { memo, type CSSProperties, type ReactNode } from "react";
-import { Disc3, Ellipsis, ListEnd, ListPlus, ListStart, MicVocal, Play } from "lucide-react";
+import { memo, useRef, type CSSProperties, type ReactNode } from "react";
+import { Disc3, Ellipsis, ListEnd, ListPlus, ListStart, MicVocal, Play, Trash2 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { Track } from "../api/types";
-import { audioBadge, formatClock } from "../lib/format";
+import { formatClock } from "../lib/format";
 import { refreshPlaylists, usePlaylists } from "../lib/playlists";
 import { navigate, routes } from "../lib/router";
 import { useAudioEngine } from "../context/AudioPlayerContext";
+import { useTrackDeletion } from "../context/TrackDeletionContext";
 import { useToast } from "../context/ToastContext";
 import { MediaArt } from "./MediaArt";
-import { Dropdown, FavoriteButton, MenuItem, MenuLabel, Pill, cx } from "./ui";
-
-/** `FLAC 96kHz` / `MP3 320k` pill, tinted by fidelity. */
-export function QualityBadge({ track }: { track: Track }) {
-  const badge = audioBadge(track);
-  return (
-    <Pill tone={badge.tone} title={badge.title}>
-      {badge.label}
-    </Pill>
-  );
-}
+import { QualityBadge } from "./QualityBadge";
+import { Dropdown, FavoriteButton, MenuItem, MenuLabel, cx } from "./ui";
 
 /** Animated equalizer shown on the track that is playing. */
 export function EqBars({ playing, className }: { playing: boolean; className?: string }) {
@@ -67,11 +59,14 @@ function AddToPlaylistItems({ track, close }: { track: Track; close: () => void 
 /** The "…" menu every track row shares. `extra` appends context-specific actions (e.g. remove from playlist). */
 export function TrackMenu({ track, extra }: { track: Track; extra?: (close: () => void) => ReactNode }) {
   const engine = useAudioEngine();
+  const requestDeletion = useTrackDeletion();
+  const trigger = useRef<HTMLButtonElement>(null);
   return (
     <Dropdown
-      panelClassName="w-60"
+      panelClassName="w-60 bg-card backdrop-filter-none"
       trigger={({ toggle, open }) => (
         <button
+          ref={trigger}
           type="button"
           className={cx("icon-btn size-8 cursor-pointer", open && "bg-lilac text-violet")}
           onClick={toggle}
@@ -122,6 +117,19 @@ export function TrackMenu({ track, extra }: { track: Track; extra?: (close: () =
             Go to artist
           </MenuItem>
           {extra?.(close)}
+          {requestDeletion && (
+            <MenuItem
+              icon={Trash2}
+              danger
+              onSelect={() => {
+                close();
+                trigger.current?.focus({ preventScroll: true });
+                requestDeletion(track);
+              }}
+            >
+              Delete track…
+            </MenuItem>
+          )}
           <div className="my-1 border-t border-edge" />
           <AddToPlaylistItems track={track} close={close} />
         </>

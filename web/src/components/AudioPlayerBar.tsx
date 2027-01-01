@@ -20,6 +20,8 @@ import { deckSummary, shuffleModeLabel, type PlayerState } from "../lib/audioEng
 import { audioBadge, formatClock, formatCount } from "../lib/format";
 import { Link, routes } from "../lib/router";
 import { useAudioEngine, useAudioPlayer, useAudioProgress } from "../context/AudioPlayerContext";
+import { useAuth } from "../context/AuthContext";
+import { TrackMenu } from "./TrackRow";
 import { MediaArt } from "./MediaArt";
 import { Dropdown, FavoriteButton, MenuItem, MenuLabel, Pill, Scrubber, Spinner, cx } from "./ui";
 
@@ -136,6 +138,7 @@ function QualityMenu({ quality, activeQuality }: { quality: AudioQuality; active
  * keeps playing (and keeps its place in the shuffle deck) on every page.
  */
 export function AudioPlayerBar() {
+  const { isAdmin } = useAuth();
   const engine = useAudioEngine();
   const player = useAudioPlayer();
   const { current, playing, buffering, starting, source, repeat, shuffleMode, volume, muted, queueOpen } = player;
@@ -173,7 +176,7 @@ export function AudioPlayerBar() {
       <ProgressHairline />
       <div className="grid h-[72px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 md:h-[88px] md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)] md:gap-6 md:px-5">
         {/* Now playing */}
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 items-center gap-2 lg:gap-3">
           <Link to={routes.album(track.album_id)} className="shrink-0" aria-label={`Open album ${track.album}`}>
             <MediaArt src={track.art_url} title={track.album} variant="album" className="size-12 rounded-xl shadow-card ring-1 ring-edge md:size-14" />
           </Link>
@@ -195,7 +198,10 @@ export function AudioPlayerBar() {
             </div>
             <DeckCounter state={player} className="block md:hidden" />
           </div>
-          <FavoriteButton key={track.id} kind="track" id={track.id} initial={track.favorite} className="icon-btn hidden shrink-0 sm:inline-flex" />
+          <div className="flex shrink-0 items-center">
+            <FavoriteButton key={track.id} kind="track" id={track.id} initial={track.favorite} className="icon-btn hidden shrink-0 sm:inline-flex" />
+            {isAdmin && <TrackMenu key={track.id} track={track} />}
+          </div>
         </div>
 
         {/* Transport (desktop) */}

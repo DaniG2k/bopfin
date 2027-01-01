@@ -1,5 +1,7 @@
 //! Tracks, albums, artists, shuffle and the unified search.
 
+use std::{io, path::PathBuf};
+
 use axum::{
     Json,
     extract::{Path, State},
@@ -11,11 +13,13 @@ use serde_json::{Value, json};
 
 use super::extract::{MAX_PAGE, OptionalBody, Params, PathId, blank, flag, range};
 use crate::{
-    auth::AuthUser,
+    auth::{Admin, AuthUser},
     db,
     error::{ApiError, ApiResult, OrNotFound},
     models::{Album, Artist, Id, Page, Track},
+    paths,
     queries::{self, ALBUM_ORDER, Filter},
+    scanner,
     shuffle::{Mode, ShufflePage, ShuffleRequest},
     state::AppState,
 };
@@ -113,6 +117,119 @@ pub async fn tracks(
     };
     let range = range(query.limit, query.offset, 100);
     app.db.call(move |conn| queries::tracks_page(conn, filter, order, range)).await.map(Json)
+}
+
+pub async fn delete_track(_: Admin, State(app): State<AppState>, PathId(id): PathId<Id>) -> ApiResult<StatusCode> {
+    // Finish the catalogue update even if the client disconnects during the unlink.
+    tokio::spawn(remove_track(app, id)).await??;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+struct TrackFile {
+    root: PathBuf,
+    relative: PathBuf,
+    album: i64,
+    artist: i64,
+    album_artist: i64,
+    art: Option<String>,
+}
+
+impl TrackFile {
+    fn load(conn: &Connection, id: Id) -> ApiResult<Self> {
+        conn.query_row(
+            "SELECT l.path, t.path, t.album_id, t.artist_id, t.album_artist_id, t.art_hash
+             FROM tracks t JOIN libraries l ON l.id = t.library_id WHERE t.id = ?1",
+            [id],
+            |r| {
+                Ok(Self {
+                    root: r.get::<_, String>(0)?.into(),
+                    relative: r.get::<_, String>(1)?.into(),
+                    album: r.get(2)?,
+                    artist: r.get(3)?,
+                    album_artist: r.get(4)?,
+                    art: r.get(5)?,
+                })
+            },
+        )
+        .or_not_found("Track")
+    }
+
+    fn resolve(&self) -> ApiResult<Option<PathBuf>> {
+        // Roots are canonical at registration. Never unlink the target of a library alias.
+        match paths::resolve_in_root(&self.root, &self.relative) {
+            Ok(path) if path == self.root.join(&self.relative) => Ok(Some(path)),
+            Ok(_) => Err(ApiError::forbidden("Cannot delete a track through a symbolic link.")),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(err) => Err(deletion_error(err)),
+        }
+    }
+}
+
+async fn remove_track(app: AppState, id: Id) -> ApiResult<()> {
+    let _guard = app.scan.music.try_lock().map_err(|_| {
+        ApiError::conflict("library_busy", "A music scan or deletion is in progress. Try again when it finishes.")
+    })?;
+    let (track, path) = app
+        .db
+        .call(move |conn| {
+            let track = TrackFile::load(conn, id)?;
+            let path = track.resolve()?;
+            Ok((track, path))
+        })
+        .await?;
+
+    if let Some(path) = path {
+        let result = match tokio::fs::symlink_metadata(&path).await {
+            Ok(meta) if meta.is_file() => tokio::fs::remove_file(&path).await,
+            Ok(_) => return Err(ApiError::conflict("not_regular_file", "The track is no longer a regular file.")),
+            Err(err) => Err(err),
+        };
+        if let Err(err) = result
+            && err.kind() != io::ErrorKind::NotFound
+        {
+            return Err(deletion_error(err));
+        }
+    }
+
+    let state = app.clone();
+    app.db
+        .call(move |conn| {
+            let tx = db::write_tx(conn)?;
+            tx.execute(
+                "UPDATE playlists SET updated_at = ?2
+                 WHERE id IN (SELECT playlist_id FROM playlist_items WHERE track_id = ?1)",
+                (id, db::now()),
+            )?;
+            // Foreign keys remove playlist entries, favorites and plays. Triggers maintain FTS.
+            tx.execute("DELETE FROM tracks WHERE id = ?1", [id])?;
+            scanner::refresh_after_deletion(&tx, track.album, track.artist, track.album_artist)?;
+            tx.commit()?;
+            if let Some(hash) = track.art
+                && let Err(err) = state.artwork.release(conn, &hash)
+            {
+                // A later scan will collect any remaining unused artwork.
+                tracing::warn!("cannot release artwork for track {id}: {err}");
+            }
+            Ok(())
+        })
+        .await?;
+    app.jellyfin.streams.close_track(&app, id).await;
+    Ok(())
+}
+
+fn deletion_error(err: io::Error) -> ApiError {
+    match err.kind() {
+        io::ErrorKind::ReadOnlyFilesystem => ApiError::conflict(
+            "read_only_library",
+            "The music library is read-only. Allow writes to the music folder (check for a :ro mount in Docker Compose).",
+        ),
+        io::ErrorKind::PermissionDenied => ApiError::new(
+            StatusCode::FORBIDDEN,
+            "permission_denied",
+            "Bopfin cannot delete this file. Check that it is inside the library and Bopfin can write to its folder.",
+        ),
+        _ => err.into(),
+    }
 }
 
 #[derive(Default, Deserialize)]

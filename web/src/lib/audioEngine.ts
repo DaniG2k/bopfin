@@ -709,6 +709,70 @@ export class AudioEngine {
     }
   };
 
+  /** A deleted file is gone from every occurrence, including manually queued copies. */
+  removeTrack = async (trackId: string): Promise<void> => {
+    const { queue, index, source, playing, repeat } = this.state;
+    // A pending page or deal may still contain the deleted song.
+    this.replaceSource();
+    if (!source || index < 0) return;
+
+    const remaining: QueueEntry[] = [];
+    let before = 0;
+    let removedPositions = 0;
+    for (const [i, entry] of queue.entries()) {
+      if (entry.track.id === trackId) {
+        if (i < index) before++;
+        if (entry.pos !== null && source.kind !== "shuffle") removedPositions++;
+      } else if (entry.pos !== null && removedPositions > 0) {
+        remaining.push({ ...entry, pos: entry.pos - removedPositions });
+      } else {
+        remaining.push(entry);
+      }
+    }
+
+    // Live queries shift left on deletion. Immutable shuffle decks keep their
+    // original offsets and the server skips missing IDs when paging.
+    let nextSource = source;
+    if (source.kind === "query") {
+      nextSource = { ...source, total: source.total - removedPositions, nextOffset: source.nextOffset - removedPositions };
+    } else if (source.kind === "list") {
+      nextSource = { ...source, total: source.total - removedPositions };
+    }
+
+    const nextIndex = index - before;
+    const currentRemoved = this.current?.track.id === trackId;
+    if (nextIndex < remaining.length) {
+      this.set({ queue: remaining, index: nextIndex, source: nextSource });
+      if (currentRemoved) {
+        this.transportGen += 1;
+        this.load(remaining[nextIndex], { autoplay: playing, fresh: true });
+      }
+      void this.ensureAhead();
+      return;
+    }
+
+    // The loaded slice ran out. Release the deleted audio immediately and try
+    // the next server page before deciding that the queue is finished.
+    this.stop();
+    if (nextSource.kind !== "list" && !nextSource.exhausted && nextSource.nextOffset < nextSource.total) {
+      const token = this.sourceToken;
+      const gen = this.transportGen;
+      this.set({ source: nextSource });
+      const result = await this.ensureAhead();
+      if (token !== this.sourceToken) return;
+      if (result === "loaded" && this.state.queue.length > 0) {
+        this.set({ queue: [...remaining, ...this.state.queue] });
+        this.goTo(remaining.length, playing && gen === this.transportGen);
+      } else {
+        this.stop();
+        if (result === "failed") this.notify("Couldn't load the next tracks.", "error");
+      }
+    } else if (remaining.length > 0 && repeat === "all") {
+      this.set({ queue: remaining, source: nextSource });
+      this.goTo(0, playing);
+    }
+  };
+
   /** Drops everything after the current track and stops the deck from refilling. */
   clearUpcoming = (): void => {
     const { queue, index, source } = this.state;
