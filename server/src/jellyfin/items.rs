@@ -380,7 +380,7 @@ fn source(id: ItemId, path: &str, container: &str, size: i64, runtime_sec: f64) 
         name: parser::split_ext(path.rsplit('/').next().unwrap_or(path)).0.to_owned(),
         etag: format!("{size:x}"),
         run_time_ticks: (runtime_sec > 0.0).then(|| ticks(runtime_sec)),
-        bitrate: (runtime_sec > 0.0).then(|| (size as f64 * 8.0 / runtime_sec) as i64),
+        bitrate: (runtime_sec > 0.0).then_some((size as f64 * 8.0 / runtime_sec) as i64),
         // What the client can play is decided in `PlaybackInfo`. Until then, the file is there.
         supports_direct_play: true,
         supports_direct_stream: true,
@@ -684,7 +684,7 @@ fn folder_user_data(base: &BaseItem, count: Played) -> UserData {
     let Played { total, played } = count;
     UserData {
         unplayed_item_count: Some(total - played),
-        played_percentage: (total > 0).then(|| played as f64 / total as f64 * 100.0),
+        played_percentage: (total > 0).then_some(played as f64 / total as f64 * 100.0),
         played: total > 0 && played == total,
         ..base.user_data.clone()
     }

@@ -262,7 +262,7 @@ fn read_ratings(root: &Node, common: &mut NfoCommon) {
                 .find(|r| r.is_default)
                 .or_else(|| common.ratings.first())?;
             (pick.max > 0.0)
-                .then(|| pick.value * 10.0 / pick.max)
+                .then_some(pick.value * 10.0 / pick.max)
                 .and_then(|v| in_range(v, 10.0))
         })
         .or_else(|| {
